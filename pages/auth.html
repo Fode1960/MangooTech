@@ -962,6 +962,25 @@ html.dark {
         } catch (e) {}
       }
 
+      // Upload le message de bienvenue enregistré pendant l'inscription vers le
+      // serveur (vendor-config.json → welcomeAudio) afin qu'il soit lu sur la
+      // fiche publique, puis nettoie l'enregistrement provisoire local.
+      function persistWelcomeAudio(user) {
+        var vendorId = user && (user.vendorId || user.id);
+        if (!vendorId || !window.MangooWelcomeAudio) return Promise.resolve();
+        var rec = window.MangooWelcomeAudio.getRecording('reg_pending');
+        if (!rec || !rec.dataUrl) return Promise.resolve();
+        return api('/api/vendor-config', {
+          action: 'set-welcome-audio',
+          vendorId: vendorId,
+          dataUrl: rec.dataUrl,
+          mime: rec.mime || 'audio/webm',
+          text: rec.text || ''
+        }).then(function () {
+          window.MangooWelcomeAudio.removeRecording('reg_pending');
+        }).catch(function () {});
+      }
+
       function redirectAfterLogin(user) {
         var role = (user && user.role) || 'prestataire';
         var base = window.location.pathname.replace(/[^/]*$/, '');
@@ -1229,7 +1248,16 @@ html.dark {
             if (res.ok && res.data.ok) {
               saveSession(res.data.token, res.data.user);
               showMessage('register', 'Compte créé avec succès. Redirection…', false);
-              setTimeout(function(){ redirectAfterLogin(res.data.user); }, 600);
+              // Attend la fin de l'upload du message de bienvenue avant de
+              // rediriger, pour que la navigation n'interrompe pas l'envoi.
+              var registerRedirected = false;
+              var registerFinish = function () {
+                if (registerRedirected) return;
+                registerRedirected = true;
+                redirectAfterLogin(res.data.user);
+              };
+              persistWelcomeAudio(res.data.user).then(registerFinish, registerFinish);
+              setTimeout(registerFinish, 5000);
             } else {
               showMessage('register', (res.data && res.data.error) || 'Échec de la création.', true);
             }

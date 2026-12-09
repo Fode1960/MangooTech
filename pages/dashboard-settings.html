@@ -656,6 +656,27 @@ html.dark {
           </p>
         </section>
 
+        <!-- Message d'accueil vocal -->
+        <section class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-6 shadow-[var(--mgt-shadow-sm)]">
+          <div class="flex items-center gap-2.5 mb-4">
+            <i data-lucide="mic" class="w-5 h-5 text-[rgb(var(--mgt-primary))]"></i>
+            <h3 class="h3 text-[rgb(var(--mgt-foreground))]">Message d'accueil vocal</h3>
+          </div>
+          <p class="text-sm text-[rgb(var(--mgt-muted-foreground))] mb-4">Enregistrez un message de bienvenue personnel. À défaut, un message par défaut au nom de votre boutique sera lu sur votre fiche.</p>
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <button type="button" id="welcome-record-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-[rgb(var(--mgt-border))] rounded-lg text-[rgb(var(--mgt-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors">
+              <i data-lucide="mic" class="w-3.5 h-3.5"></i><span id="welcome-record-label">Enregistrer</span>
+            </button>
+            <button type="button" id="welcome-preview-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border border-[rgb(var(--mgt-border))] rounded-lg text-[rgb(var(--mgt-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors" style="display:none;">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i><span id="welcome-preview-label">Réécouter</span>
+            </button>
+            <button type="button" id="welcome-delete-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium border rounded-lg transition-colors" style="border-color:rgb(var(--mgt-error) / 0.4);color:rgb(var(--mgt-error));display:none;">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Supprimer
+            </button>
+          </div>
+          <div id="welcome-record-status" class="text-sm text-[rgb(var(--mgt-muted-foreground))]">Aucun message enregistré. Un message par défaut sera utilisé.</div>
+        </section>
+
         <!-- Notifications -->
         <section class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-6 shadow-[var(--mgt-shadow-sm)]">
           <div class="flex items-center gap-2.5 mb-4">
@@ -760,6 +781,7 @@ html.dark {
     </script>
     <script src="../assets/mangoo-vendor.js"></script>
     <script src="../assets/mangoo-vendor-config.js"></script>
+    <script src="../assets/mangoo-welcome-audio.js"></script>
     <script src="../assets/mangoo-dashboard-shell.js"></script>
     <script>
     (function(){
@@ -947,6 +969,11 @@ html.dark {
         if (acPct) acPct.value = Number(resa.acomptePercent) || 0;
         var acMin = document.getElementById('mgt-acompte-min');
         if (acMin) acMin.value = Number(resa.acompteMin) || 0;
+
+        if (window.MangooWelcomeAudio && currentConfig.welcomeAudio) {
+          window.MangooWelcomeAudio.hydrate(MangooVendorConfig.vendorId(), currentConfig.welcomeAudio);
+        }
+        refreshWelcomeAudio();
 
         renderCities();
       }
@@ -1221,6 +1248,119 @@ html.dark {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerLogoInput(); }
         });
       }
+
+      // ===== Message d'accueil vocal (enregistrer / réécouter / supprimer) =====
+      var welcomeRec = null;
+      var welcomePreviewPlaying = false;
+
+      function welcomeVendorId() {
+        return MangooVendorConfig.vendorId();
+      }
+
+      function welcomeSetStatus(text, isError) {
+        var el = document.getElementById('welcome-record-status');
+        if (!el) return;
+        el.textContent = text;
+        el.style.color = isError ? 'rgb(var(--mgt-error))' : 'rgb(var(--mgt-muted-foreground))';
+      }
+
+      function refreshWelcomeAudio() {
+        var vid = welcomeVendorId();
+        var has = window.MangooWelcomeAudio && window.MangooWelcomeAudio.hasRecording(vid);
+        var previewBtn = document.getElementById('welcome-preview-btn');
+        var deleteBtn = document.getElementById('welcome-delete-btn');
+        if (previewBtn) previewBtn.style.display = has ? 'inline-flex' : 'none';
+        if (deleteBtn) deleteBtn.style.display = has ? 'inline-flex' : 'none';
+        if (!welcomeRec) {
+          var recordLabel = document.getElementById('welcome-record-label');
+          if (recordLabel) recordLabel.textContent = 'Enregistrer';
+          welcomeSetStatus(has
+            ? 'Message personnalisé enregistré. Vous pouvez le réécouter ou le supprimer.'
+            : 'Aucun message enregistré. Un message par défaut sera utilisé.', false);
+        }
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function persistWelcomeToServer(dataUrl, mime) {
+        MangooVendorConfig.setWelcomeAudio({ dataUrl: dataUrl || '', mime: mime || 'audio/webm', text: '' })
+          .then(function () { showToast('Message d\'accueil enregistré'); })
+          .catch(function () { showToast('Erreur lors de l\'enregistrement du message'); });
+      }
+
+      var welcomeRecordBtn = document.getElementById('welcome-record-btn');
+      var welcomePreviewBtn = document.getElementById('welcome-preview-btn');
+      var welcomeDeleteBtn = document.getElementById('welcome-delete-btn');
+
+      if (!window.MangooWelcomeAudio) {
+        welcomeSetStatus('Enregistrement non disponible sur ce navigateur.', true);
+      } else if (!window.MangooWelcomeAudio.supported()) {
+        welcomeSetStatus('Enregistrement non disponible (micro non détecté).', true);
+      }
+
+      if (welcomeRecordBtn) welcomeRecordBtn.addEventListener('click', function () {
+        if (!window.MangooWelcomeAudio) return;
+        if (welcomeRec && welcomeRec.recording) { welcomeRec.stop(); return; }
+        var vid = welcomeVendorId();
+        welcomeSetStatus('Enregistrement en cours... parlez maintenant.', false);
+        var label = document.getElementById('welcome-record-label');
+        if (label) label.textContent = 'Arrêter';
+        welcomeRec = window.MangooWelcomeAudio.recorder(vid, {
+          onSaved: function (dataUrl, mime) {
+            welcomeRec = null;
+            persistWelcomeToServer(dataUrl, mime);
+            refreshWelcomeAudio();
+            welcomeSetStatus('Message enregistré avec succès.', false);
+          },
+          onError: function (err) {
+            welcomeRec = null;
+            refreshWelcomeAudio();
+            welcomeSetStatus('Micro refusé ou indisponible : ' + (err && err.message ? err.message : 'vérifiez les autorisations.'), true);
+          },
+          onCancel: function () { welcomeRec = null; refreshWelcomeAudio(); }
+        });
+        welcomeRec.start();
+      });
+
+      if (welcomePreviewBtn) welcomePreviewBtn.addEventListener('click', function () {
+        if (!window.MangooWelcomeAudio) return;
+        var vid = welcomeVendorId();
+        if (welcomePreviewPlaying) {
+          window.MangooWelcomeAudio.stop();
+          welcomePreviewPlaying = false;
+          var pl = document.getElementById('welcome-preview-label');
+          if (pl) pl.textContent = 'Réécouter';
+          return;
+        }
+        welcomePreviewPlaying = true;
+        var pl2 = document.getElementById('welcome-preview-label');
+        if (pl2) pl2.textContent = 'Arrêter';
+        window.MangooWelcomeAudio.play(vid, '', {
+          onEnd: function () {
+            welcomePreviewPlaying = false;
+            var pl3 = document.getElementById('welcome-preview-label');
+            if (pl3) pl3.textContent = 'Réécouter';
+          },
+          onError: function () {
+            welcomePreviewPlaying = false;
+            var pl4 = document.getElementById('welcome-preview-label');
+            if (pl4) pl4.textContent = 'Réécouter';
+          }
+        });
+      });
+
+      if (welcomeDeleteBtn) welcomeDeleteBtn.addEventListener('click', function () {
+        if (!window.MangooWelcomeAudio) return;
+        var vid = welcomeVendorId();
+        window.MangooWelcomeAudio.stop();
+        window.MangooWelcomeAudio.removeRecording(vid);
+        MangooVendorConfig.setWelcomeAudio({ dataUrl: '', mime: 'audio/webm', text: '' })
+          .then(function () { showToast('Message d\'accueil supprimé'); })
+          .catch(function () { showToast('Erreur lors de la suppression'); });
+        welcomePreviewPlaying = false;
+        refreshWelcomeAudio();
+      });
+
+      refreshWelcomeAudio();
 
       currentConfig = {};
 

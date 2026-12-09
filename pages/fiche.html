@@ -288,6 +288,7 @@ html.dark {
         mask-position: center;
         background-color: currentColor;
       }
+    </style>
     <!-- SEO -->
     <meta name="description" content="Découvrez ce prestataire sur MangooTech : services, horaires, avis et réservation en ligne.">
     <link rel="canonical" href="./fiche.html">
@@ -443,7 +444,7 @@ html.dark {
 
       <div class="mt-4 rounded-md p-4" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md);">
         <p class="caption mb-1 font-semibold" style="color: rgb(var(--mgt-primary-600)); font-family: var(--mgt-font-sans);">Transcription</p>
-        <p class="body" style="color: rgb(var(--mgt-foreground));">« Bienvenue chez DAN Coiffure ! Découvrez nos prestations, nos offres de la semaine et nos horaires. »</p>
+        <p id="welcome-transcription" class="body" style="color: rgb(var(--mgt-foreground));"></p>
       </div>
 
       <p class="caption mt-3 flex items-start gap-2" style="color: rgb(var(--mgt-muted-foreground));">
@@ -1275,6 +1276,7 @@ html.dark {
       if (c.reservation) window._mcpVendor.reservation = c.reservation;
       var p = c.profile || {};
       setText(document.getElementById('vendor-title'), p.enseigne || c.vendorName);
+      if (p.enseigne || c.vendorName) window._mcpVendor.name = p.enseigne || c.vendorName;
       setText(document.getElementById('vendor-description'), p.description);
       if (p.city) setText(document.getElementById('vendor-city'), p.city + (p.country ? ', ' + p.country : ''));
       if (p.phone) { window._mcpVendor.phone = p.phone; setText(document.getElementById('vendor-phone'), p.phone); }
@@ -1310,6 +1312,10 @@ html.dark {
           setText(document.getElementById('vendor-hours-sun'), c.horaires.dimanche.open ? (c.horaires.dimanche.openTime + ' - ' + c.horaires.dimanche.closeTime) : 'Fermé');
         }
       }
+      if (c.welcomeAudio && (c.welcomeAudio.dataUrl || c.welcomeAudio.text)) {
+        if (window.MangooWelcomeAudio) window.MangooWelcomeAudio.hydrate(vendorId, c.welcomeAudio);
+      }
+      if (window.__mgtRefreshWelcome) window.__mgtRefreshWelcome();
       if (window.lucide) window.lucide.createIcons();
     })
     .catch(function () {});
@@ -1320,8 +1326,31 @@ html.dark {
 <script>
 (function () {
   var WELCOME_DURATION = 24; // secondes simulées (durée indicative du message vocal)
-  var WELCOME_TEXT = 'Bienvenue chez DAN Coiffure. Découvrez nos prestations, nos offres de la semaine et nos horaires.';
+  function WELCOME_TEXT() {
+    var name = (window._mcpVendor && window._mcpVendor.name) || '';
+    if (!name) name = 'nos équipes';
+    return 'Bienvenue chez ' + name + '. Découvrez nos prestations, nos offres de la semaine et nos horaires.';
+  }
   var WELCOME_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-eb10536cd12d';
+
+  function setTranscription() {
+    var el = document.getElementById('welcome-transcription');
+    if (!el) return;
+    var t = window.MangooWelcomeAudio && window.MangooWelcomeAudio.getTranscript(WELCOME_VENDOR);
+    if (t) {
+      el.textContent = '« ' + t + ' »';
+      return;
+    }
+    var has = window.MangooWelcomeAudio && window.MangooWelcomeAudio.hasRecording(WELCOME_VENDOR);
+    el.textContent = has
+      ? 'Message vocal enregistré (transcription non fournie).'
+      : 'Aucun message vocal enregistré par le prestataire.';
+  }
+
+  window.__mgtRefreshWelcome = function () {
+    setSourceLabel();
+    setTranscription();
+  };
 
   function fmt(s) {
     var m = Math.floor(s / 60);
@@ -1402,7 +1431,7 @@ html.dark {
     setIcon('pause');
     setSourceLabel();
     if (window.MangooWelcomeAudio) {
-      window.MangooWelcomeAudio.play(WELCOME_VENDOR, WELCOME_TEXT, { onEnd: finish });
+      window.MangooWelcomeAudio.play(WELCOME_VENDOR, WELCOME_TEXT(), { onEnd: finish });
     }
 
     var timeEl = document.getElementById('welcome-time');
@@ -1435,6 +1464,7 @@ html.dark {
   function bind() {
     buildWaveform();
     setSourceLabel();
+    setTranscription();
     var btn = document.getElementById('welcome-play-btn');
     if (btn) btn.addEventListener('click', toggle);
     var hero = document.getElementById('welcome-listen-hero');
