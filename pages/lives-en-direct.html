@@ -444,9 +444,9 @@ html.dark {
       var _mgtUser = null;
       try { _mgtUser = JSON.parse(localStorage.getItem('mgt_user') || 'null'); } catch (e) {}
       var _mgtRole = _mgtUser && _mgtUser.role;
-      if (_mgtRole === 'vendeur' || _mgtRole === 'prestataire' || _mgtRole === 'livreur') {
-        _backBtn.setAttribute('href', './dashboard-overview.html');
-      }
+      var _isPro = (_mgtRole === 'vendeur' || _mgtRole === 'prestataire' || _mgtRole === 'livreur');
+      if (!_isPro && typeof currentVendorId === 'function') { try { if (currentVendorId()) _isPro = true; } catch (e) {} }
+      if (_isPro) _backBtn.setAttribute('href', './dashboard-overview.html');
     }
   } catch (e) {}
 
@@ -525,11 +525,15 @@ html.dark {
       .then(function (data) {
         var rooms = (data && data.rooms) ? data.rooms : [];
         LIVES = normalizeRooms(rooms);
+        try { localStorage.setItem('mgt_vendor_lives_last_state_v1', JSON.stringify(LIVES)); } catch (e) {}
       })
       .catch(function () {
+        try {
+          var cached = JSON.parse(localStorage.getItem('mgt_vendor_lives_last_state_v1') || 'null');
+          if (Array.isArray(cached) && cached.length) { LIVES = cached; return; }
+        } catch (e) {}
         // Production : aucun live fictif. Hors-ligne sans état connu, la
-        // grille reste vide (« Aucun live actif ») au lieu d'afficher des
-        // salles simulées.
+        // grille reste vide (« Aucun live actif ») au lieu d'afficher des salles simulées.
         LIVES = [];
       });
   }
@@ -805,6 +809,7 @@ html.dark {
         var next = normalizeRooms((data && data.rooms) ? data.rooms : []);
         if (signatureOf(next) === signatureOf(LIVES)) return; // rien de changé
         LIVES = next;
+        try { localStorage.setItem('mgt_vendor_lives_last_state_v1', JSON.stringify(LIVES)); } catch (e) {}
         var key = categoryKey();
         if (key !== lastCategoryKey) {
           lastCategoryKey = key;

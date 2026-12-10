@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard - Hors-ligne</title>
+    <title>Dashboard - Mode faible connexion</title>
     <style id="theme-vars">
 :root { --mgt-radius-sm: 4px; --mgt-radius-md: 8px; --mgt-radius-lg: 16px; --mgt-radius-full: 9999px; }
 :root, html.light {
@@ -76,7 +76,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
         <a href="./dashboard-classement.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="trophy" class="w-4.5 h-4.5"></i>Classement</a>
         <a href="./dashboard-verification.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="shield-check" class="w-4.5 h-4.5"></i>Vérification</a>
         <a href="./dashboard-recommandation.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="compass" class="w-4.5 h-4.5"></i>Découverte</a>
-        <a href="./dashboard-hors-ligne.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white/15 text-white text-sm font-medium transition-colors"><i data-lucide="wifi-off" class="w-4.5 h-4.5"></i>Hors-ligne</a>
+        <a href="./dashboard-hors-ligne.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-white/15 text-white text-sm font-medium transition-colors"><i data-lucide="wifi-off" class="w-4.5 h-4.5"></i>Mode faible connexion</a>
         <a href="./dashboard-rapports.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="file-text" class="w-4.5 h-4.5"></i>Rapports</a>
         <a href="./dashboard-support.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="life-buoy" class="w-4.5 h-4.5"></i>Support</a>
         <a href="./dashboard-offres.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors"><i data-lucide="tag" class="w-4.5 h-4.5"></i>Offres & Tarifs</a>
@@ -97,8 +97,8 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     <div id="app-main" class="flex-1 ml-60 min-h-screen flex flex-col">
       <header class="sticky top-0 z-30 flex items-center justify-between gap-4 bg-[rgb(var(--mgt-background))] border-b border-[rgb(var(--mgt-border))] px-8 py-3.5">
         <div class="flex items-center gap-4">
-          <h1 class="h3 tabular-nums">Hors-ligne</h1>
-          <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-primary-600))] bg-[rgb(var(--mgt-primary-50))] px-2.5 py-0.5 rounded-full font-medium"><i data-lucide="wifi-off" class="w-3 h-3"></i>Mode hors-ligne</span>
+          <h1 class="h3 tabular-nums">Mode faible connexion</h1>
+          <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-primary-600))] bg-[rgb(var(--mgt-primary-50))] px-2.5 py-0.5 rounded-full font-medium"><i data-lucide="wifi-off" class="w-3 h-3"></i>Restez visible sans réseau</span>
         </div>
         <div class="flex items-center gap-4">
           <button id="btn-notifications" class="relative p-2 rounded-lg hover:bg-[rgb(var(--mgt-muted))] transition-colors text-[rgb(var(--mgt-muted-foreground))] hover:text-[rgb(var(--mgt-foreground))]" aria-label="Notifications">
@@ -119,6 +119,19 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
       </header>
 
       <main class="flex-1 p-8 space-y-6">
+        <!-- ===== À QUOI ÇA SERT ===== -->
+        <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
+          <div class="flex items-start gap-3">
+            <div class="flex items-center justify-center w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] text-[rgb(var(--mgt-primary))] shrink-0">
+              <i data-lucide="info" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="h3">À quoi sert ce module ?</h3>
+              <p class="body text-[rgb(var(--mgt-muted-foreground))] mt-1">Le mode faible connexion permet à vos clients de continuer à consulter votre fiche, votre position sur la carte et leurs favoris même sans connexion internet. Activez-le si vous travaillez dans une zone à couverture instable ou si vos clients ont un accès réseau limité.</p>
+            </div>
+          </div>
+        </div>
+
         <div class="relative overflow-hidden bg-[rgb(var(--mgt-primary))] text-white rounded-2xl p-8 shadow-[var(--mgt-shadow-md)]">
           <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-white/5"></div>
           <div class="absolute -right-4 -bottom-24 w-72 h-72 rounded-full bg-white/5"></div>
@@ -128,10 +141,10 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
               <p class="body-l text-white/80">Votre fiche, la carte et les favoris de vos clients restent consultables sans réseau. Un vrai différenciateur dans les zones à couverture instable.</p>
             </div>
             <div class="bg-white/10 backdrop-blur rounded-xl p-5 min-w-[200px]">
-              <p class="caption text-white/60 mb-1">Mode hors-ligne</p>
+              <p class="caption text-white/60 mb-1">Mode faible connexion</p>
               <div class="flex items-center gap-2"><span id="offline-status-dot" style="width:10px;height:10px;border-radius:9999px;background:rgb(var(--mgt-success));display:inline-block;"></span><span id="offline-status-text" class="text-xl font-bold">Activé</span></div>
               <p id="offline-last-sync" class="caption text-white/60 mt-2">Dernière synchronisation : —</p>
-              <button id="offline-toggle" type="button" style="margin-top:12px;padding:9px 14px;border-radius:var(--mgt-radius-md);background:rgb(var(--mgt-accent));color:rgb(var(--mgt-accent-foreground));border:none;font-size:13px;font-weight:600;cursor:pointer;">Désactiver le mode hors-ligne</button>
+              <button id="offline-toggle" type="button" style="margin-top:12px;padding:9px 14px;border-radius:var(--mgt-radius-md);background:rgb(var(--mgt-accent));color:rgb(var(--mgt-accent-foreground));border:none;font-size:13px;font-weight:600;cursor:pointer;">Désactiver le mode faible connexion</button>
             </div>
           </div>
         </div>
@@ -203,6 +216,90 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
 <script>
 (function(){
   var currentConfig = null;
+  var OFFLINE_CACHE = 'mgt-offline-v1';
+
+  var CARTE_URLS = [
+    '/pages/carte.html',
+    '/assets/mangoo-nav-session.js',
+    '/assets/mangoo-connect-plus.js',
+    '/assets/mangoo-welcome-audio.js',
+    '/api/carte',
+    '/api/cities',
+    '/api/offres-jour',
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+  ];
+  var FICHE_FAVORIS_URLS = [
+    '/pages/fiche-boutique.html',
+    '/pages/fiche.html',
+    '/assets/mangoo-connect-plus.js',
+    '/assets/mangoo-payment.js',
+    '/assets/mangoo-negotiation.js',
+    '/assets/mangoo-client-data.js',
+    '/assets/mangoo-vendor.js',
+    '/assets/mangoo-catalogue.js',
+    '/assets/mangoo-public-nav.js',
+    '/assets/mangoo-welcome-audio.js',
+    '/assets/favicon.png',
+    'https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js',
+    'https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js'
+  ];
+
+  function absUrl(u) {
+    try { return new URL(u, window.location.origin).href; } catch (e) { return u; }
+  }
+
+  function humanSize(bytes) {
+    if (!bytes || bytes <= 0) { return '0 Ko'; }
+    if (bytes < 1024) { return bytes + ' o'; }
+    if (bytes < 1024 * 1024) { return Math.round(bytes / 1024) + ' Ko'; }
+    var mo = bytes / (1024 * 1024);
+    if (mo < 10) { return (Math.round(mo * 10) / 10).toString().replace('.', ',') + ' Mo'; }
+    return Math.round(mo) + ' Mo';
+  }
+
+  function cacheGroup(urls) {
+    return caches.open(OFFLINE_CACHE).then(function (cache) {
+      return Promise.all(urls.map(function (url) {
+        return fetch(url, { mode: 'cors', cache: 'no-store' }).then(function (resp) {
+          if (resp && resp.ok) { return cache.put(absUrl(url), resp.clone()); }
+          return null;
+        }).catch(function () { return null; });
+      }));
+    });
+  }
+
+  function groupSize(urls) {
+    var wanted = {};
+    urls.forEach(function (u) { wanted[absUrl(u)] = true; });
+    return caches.open(OFFLINE_CACHE).then(function (cache) {
+      return cache.keys().then(function (keys) {
+        var matched = keys.filter(function (req) { return wanted[req.url]; });
+        return Promise.all(matched.map(function (req) {
+          return cache.match(req).then(function (resp) {
+            if (!resp) { return 0; }
+            return resp.clone().blob().then(function (b) { return b.size; }).catch(function () { return 0; });
+          });
+        }));
+      }).then(function (sizes) {
+        return sizes.reduce(function (a, b) { return a + b; }, 0);
+      });
+    });
+  }
+
+  function reportOnline() {
+    if (window.MangooVendorConfig && typeof window.MangooVendorConfig.patch === 'function') {
+      MangooVendorConfig.patch('horsLigne', {
+        online: navigator.onLine,
+        lastSeenAt: new Date().toISOString()
+      }).catch(function () { /* ignore */ });
+    }
+  }
+
+  function hydrate(res) {
+    currentConfig = (res && res.config) || {};
+    render();
+  }
 
   function toast(message) {
     var old = document.getElementById('mgt-toast');
@@ -250,7 +347,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     if (statusText) { statusText.textContent = enabled ? 'Activé' : 'Désactivé'; }
     if (statusDot) { statusDot.style.background = enabled ? 'rgb(var(--mgt-success))' : 'rgb(var(--mgt-warning))'; }
     if (lastSync) { lastSync.textContent = 'Dernière synchronisation : ' + fmtSync(h.lastSyncAt); }
-    if (toggle) { toggle.textContent = enabled ? 'Désactiver le mode hors-ligne' : 'Activer le mode hors-ligne'; }
+    if (toggle) { toggle.textContent = enabled ? 'Désactiver le mode faible connexion' : 'Activer le mode faible connexion'; }
     if (carte) { carte.textContent = h.carte || '0 Mo'; }
     if (fav) { fav.textContent = h.ficheFavoris || '0 Ko'; }
   }
@@ -264,7 +361,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
       MangooVendorConfig.patch('horsLigne', { enabled: next }).then(function () {
         h.enabled = next;
         render();
-        toast(next ? 'Mode hors-ligne activé' : 'Mode hors-ligne désactivé');
+        toast(next ? 'Mode faible connexion activé' : 'Mode faible connexion désactivé');
       }).catch(function () {
         toast('Erreur lors du changement de mode');
       });
@@ -277,22 +374,48 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     syncBtn.addEventListener('click', function () {
       if (!currentConfig) { return; }
       var h = currentConfig.horsLigne = currentConfig.horsLigne || {};
-      var nowIso = new Date().toISOString();
       if (syncLabel) { syncLabel.textContent = 'Synchronisation…'; }
-      MangooVendorConfig.patch('horsLigne', { lastSyncAt: nowIso }).then(function () {
-        h.lastSyncAt = nowIso;
-        render();
-        if (syncLabel) { syncLabel.textContent = 'Synchroniser maintenant'; }
-        toast('Synchronisation terminée');
-      }).catch(function () {
-        if (syncLabel) { syncLabel.textContent = 'Synchroniser maintenant'; }
-        toast('Erreur de synchronisation');
-      });
+      if (syncBtn) { syncBtn.disabled = true; }
+
+      cacheGroup(CARTE_URLS)
+        .then(function () { return cacheGroup(FICHE_FAVORIS_URLS); })
+        .then(function () { return Promise.all([groupSize(CARTE_URLS), groupSize(FICHE_FAVORIS_URLS)]); })
+        .then(function (sizes) {
+          var nowIso = new Date().toISOString();
+          var carte = humanSize(sizes[0]);
+          var fav = humanSize(sizes[1]);
+          return MangooVendorConfig.patch('horsLigne', {
+            lastSyncAt: nowIso,
+            carte: carte,
+            ficheFavoris: fav
+          }).then(function () {
+            h.lastSyncAt = nowIso;
+            h.carte = carte;
+            h.ficheFavoris = fav;
+            render();
+            toast('Synchronisation terminée');
+          });
+        })
+        .catch(function () { toast('Erreur de synchronisation'); })
+        .then(function () {
+          if (syncLabel) { syncLabel.textContent = 'Synchroniser maintenant'; }
+          if (syncBtn) { syncBtn.disabled = false; }
+        });
     });
   }
 
-  currentConfig = {};
-  render();
+  window.addEventListener('online', function () { toast('Connexion rétablie'); reportOnline(); });
+  window.addEventListener('offline', function () { toast('Vous êtes hors ligne'); reportOnline(); });
+  reportOnline();
+
+  if (window.MangooVendorConfig && typeof window.MangooVendorConfig.get === 'function') {
+    MangooVendorConfig.get().then(function (res) {
+      if (res && res.ok) { hydrate(res); } else { currentConfig = {}; render(); }
+    }).catch(function () { currentConfig = {}; render(); });
+  } else {
+    currentConfig = {};
+    render();
+  }
 })();
 </script>
 </body>

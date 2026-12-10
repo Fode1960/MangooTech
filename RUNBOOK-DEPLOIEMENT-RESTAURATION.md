@@ -188,3 +188,114 @@ Active la copie de chaque archive vers un bucket S3-compatible (upload signé AW
 | `docs/mangoo-ui/assets/mangoo-payment.js` | Bascule UI : redirection vers `checkoutUrl` (Wave/OM live) au lieu de la modal OTP |
 | `docs/mangoo-ui/backup-data.cjs` | Upload externe S3-compatible (SigV4) + `latest.json.gz` |
 | `docs/mangoo-ui/.env.example` | Variables `WAVE_*`, `ORANGE_MONEY_*`, `BACKUP_EXTERNAL`/`BACKUP_S3_*` documentées |
+
+---
+
+## 9. Resynchronisation du dépôt local avec `main` (procédure sûre)
+
+> Objectif : repartir du **vrai `main` de production** avant toute modification future, sans jamais embarquer le travail BCEAO (retrait du solde) ni l'escrow non validé.
+
+### 9.1 Règle d'or
+
+- Le **retrait BCEAO** vit uniquement sur la branche locale `mangoo-ui-clean` (commit `91d50f6`) et ne doit **jamais** être fusionné dans `main`.
+- Toute future modification part **toujours** de `origin/main`, **jamais** de `mangoo-ui-clean`.
+- Aucun `push` vers `main` sans validation explicite du responsable.
+
+### 9.2 Étapes
+
+1. Mettre à jour les références distantes (aucune modification locale) :
+   ```powershell
+   git fetch origin
+   ```
+2. Vérifier que le vrai `main` est bien le commit de production (code Node) :
+   ```powershell
+   git ls-remote origin main
+   git ls-tree --name-only origin/main
+   ```
+   Le résultat doit montrer `server.cjs`, `pages/`, `assets/`, `wave-payment.cjs`, `orange-money.cjs`, `sms.cjs`, `Dockerfile`… **et non** `src/`, `supabase/`, `vite.config.js`.
+3. Créer une branche de travail à partir du **vrai main distant** :
+   ```powershell
+   git checkout -b fix-<sujet> origin/main
+   ```
+4. Vérifier le contenu avant de coder :
+   - la branche contient bien le code Node de production ;
+   - elle **ne contient pas** le retrait BCEAO (fonctions `getBalance`/`debitWallet`/`creditWallet` toujours présentes côté client tant que le passage « sans solde » n'est pas validé).
+5. Faire **uniquement** la modification demandée, la tester en local, puis la pousser sur `main` **après validation**.
+
+### 9.3 À ne jamais faire
+
+- `git checkout main` puis éditer directement `main`.
+- `git merge mangoo-ui-clean` dans `main`.
+- `git push --force` vers `main`.
+
+---
+
+## 10. Intégration payout (versement sortant) — fiche technique
+
+> Contexte : dans le modèle **« sans solde + escrow »**, Mangoo Tech **encaisse** en Mobile Money puis **reverse** les gains nets (vente − commission − frais livreur) au vendeur/prestataire/livreur. Le versement sortant s'appelle **payout** (ou disbursement). Cette fiche recense les API disponibles, l'authentification, les webhooks et le KYC requis.
+
+### 10.1 Vue d'ensemble
+
+| Opérateur | Payout direct | Endpoint clé | Maturité |
+|---|---|---|---|
+| **Wave** | ✅ API Payout | `POST /v1/payout` | Excellente |
+| **Orange Money** | ✅ Bulk Pay | OAuth2 + bulk (serveur→serveur) | Bonne |
+| **Yas (ex-Free Sénégal)** | ⚠️ indirect | via agrégateur | Moyenne |
+| **Expresso (Sudatel)** | ⚠️ indirect | via agrégateur | Faible |
+
+**Règle** : pour Wave et Orange Money, le **direct** est rentable au-delà de ~3 M FCFA/mois ; en dessous, ou pour Yas/Expresso, passer par un **agrégateur** (PayDunya, CinetPay, IntouchPay, LigdiCash, Brails…) qui couvre `FREE`, `EXPRESSO`, `WAVE`, `ORANGE` via un même endpoint.
+
+### 10.2 Wave Payout API
+
+- **Base URL** : `https://api.wave.com`
+- **Authentification** : `Authorization: Bearer wave_sn_prod_…` — clé liée à **un seul wallet business**.
+- **Endpoints** :
+  - `POST /v1/payout` — versement unitaire (destinataire identifié par `mobile`).
+  - `GET /v1/payout/:id` — statut d'un versement.
+  - `GET /v1/payouts/search` — recherche/filtrage.
+  - `POST /v1/payout-batch` — versement par lot (payroll / commissions).
+  - `GET /v1/payouts-batch/:id` — statut d'un lot.
+  - `POST /v1/payout/:id/reverse` — annulation/remboursement.
+- **Sécurité recommandée** :
+  - **Request signing** (HMAC-SHA256) : header `Wave-Signature: t={timestamp},v1={signature}` sur `timestamp + body` (clé `wave_sn_AKS_…`). Horloge serveur synchronisée (rejet si > 5 min d'écart).
+  - **IP whitelisting** : restreindre la clé aux IP sortantes de Render.
+  - **Idempotency** : envoyer une clé idempotente par versement pour éviter les doubles paiements en cas de retry.
+- **Webhooks** : disponibles séparément (notifications `checkout_status`, `payment_status`, etc.), signés HMAC-SHA256.
+- **KYC** : compte **Wave Business** (KYB) — NINEA, RCCM, pièce du gérant, justificatif d'adresse. Délai indicatif 5–10 jours.
+
+### 10.3 Orange Money — Bulk Pay (disbursement)
+
+- **Authentification** : OAuth2 `client_credentials` → `POST /oauth/v3/token` (renvoie `access_token`).
+- **Encaissement (rappel)** : Web Payment `POST /omcoreapis/1.0.2/mp/init` (redirection, OTP SMS).
+- **Bulk Pay (payout)** : serveur→serveur, verse jusqu'à **10 000 bénéficiaires par lot**, plafond **2 M FCFA par bénéficiaire**.
+- **Webhooks** : signés **HMAC-SHA256** + `notif_token` (jeton de notification) pour sécuriser les callbacks serveur→serveur.
+- **Sandbox** : `https://api.orange.com/oauth/v3/token`, numéros de test `+221 770 000 001` à `005`.
+- **KYC** : compte marchand **Sonatel / Orange Developer** — NINEA, RCCM, pièce du gérant, justificatif d'adresse, statuts. Délai indicatif **2–4 semaines** (plus long que Wave).
+
+### 10.4 Yas (ex-Free Sénégal) et Expresso (Sudatel)
+
+- **Yas** (Free Sénégal, préfixes `+221 76…`) et **Expresso** (Sudatel, préfixes `+221 70…`) n'exposent **pas d'API payout directe stable et documentée** à ce jour.
+- **Recommandation** : les reverser **via agrégateur** (endpoint unique multi-réseaux), pas en contrat direct.
+- ⚠️ **État du code** : `server.cjs` déclare déjà un opérateur `free` (« Free Mobile Sénégal ») à renommer **« Yas »** ; l'opérateur **`expresso` est absent** de `MOBILE_MONEY_OPERATORS` et des listes `methods` — à ajouter pour couvrir 100 % du marché sénégalais.
+
+### 10.5 Variables d'environnement à prévoir (Render)
+
+| Variable | Rôle |
+|---|---|
+| `WAVE_API_KEY` | déjà en place (encaissement + payout, même clé) |
+| `WAVE_PAYOUT_WEBHOOK_SECRET` | signature des webhooks payout (si activés) |
+| `WAVE_SIGNING_SECRET` | signature HMAC-SHA256 des requêtes payout (si request signing activé) |
+| `ORANGE_MONEY_CLIENT_ID` / `ORANGE_MONEY_CLIENT_SECRET` | déjà en place (OAuth2, encaissement + Bulk Pay) |
+| `ORANGE_MONEY_NOTIF_TOKEN` | déjà en place (webhook) |
+| `PAYOUT_MODE` | `live` / `sandbox` — bascule de l'environnement de versement |
+| `AGGREGATOR_API_KEY` (optionnel) | si versement Yas/Expresso via agrégateur |
+
+### 10.6 Checklist avant tout payout réel
+
+1. Contrat marchand signé + compte business **actif** (Wave et/ou Orange).
+2. KYB/KYC validé par l'opérateur.
+3. Clés stockées **uniquement** côté serveur (variables Render), jamais dans le front.
+4. Webhook signé vérifié (HMAC-SHA256 / `notif_token`) avant d'appliquer un effet de bord.
+5. Idempotence : un versement = un `reference` unique, jamais de double débit.
+6. Journal : chaque payout tracé en transaction (`kind: 'payout'`) avec statut `completed`/`failed` et lien vers la commande réglée.
+

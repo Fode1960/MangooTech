@@ -106,8 +106,10 @@
     // iframe) : il ne doit pas rediriger, sinon la liste apparaît « vide ».
     var guestPages = ['annuaire-prestataires.html', 'annuaire.html'];
     var isGuestPage = guestPages.indexOf(currentPageName()) >= 0;
+    // L'annuaire est consultable par tous (visiteur, client, professionnel) :
+    // ne jamais rediriger, quelle que soit la session courante.
+    if (isGuestPage) return true;
     if (!s.token || !s.user) {
-      if (isGuestPage) return true;
       try {
         console.warn('[Shell] redirection vers connexion (session absente)', {
           origin: location.origin,
@@ -286,7 +288,11 @@
     // inférieure plein écran pour qu'il reste visible au lieu de déborder à gauche.
     '@media (max-width:768px){',
     '  .mgt-popover{position:fixed !important;top:auto !important;bottom:12px !important;left:12px !important;right:12px !important;width:auto !important;min-width:0 !important;max-width:none !important;border-radius:16px !important;}',
-    '}'
+    '}',
+    // — Mode faible connexion : bandeau hors-ligne ———
+    // Hors-ligne, l'espace de gestion ne peut pas charger ses données. On affiche
+    // un bandeau explicatif, pour ne pas laisser croire que tout reste consultable.
+    '.mgt-offline-banner{position:sticky;top:0;z-index:32;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 14px;font-family:var(--mgt-font-sans);font-size:12.5px;font-weight:600;line-height:1.35;text-align:center;background:rgb(var(--mgt-warning));color:rgb(var(--mgt-warning-foreground));}','body.mgt-offline header.sticky{top:var(--mgt-banner-h,0px) !important;}'
   ].join('\n');
 
   function readJSON(key, fb) {
@@ -579,7 +585,7 @@
       var style = document.createElement('style');
       style.id = 'mgt-shell-mobile';
       style.textContent = [
-        '.mobile-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;border:none;background:none;cursor:pointer;color:rgb(var(--mgt-foreground));border-radius:10px;flex-shrink:0;}',
+        '.mobile-menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;border:none;background:none;cursor:pointer;color:rgb(var(--mgt-foreground));border-radius:10px;flex-shrink:0;}',
         '.mgt-menu-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35;}',
         '.mgt-menu-overlay.show{display:block;}',
         '@media (max-width:768px){',
@@ -982,6 +988,33 @@
     window.addEventListener('focus', poll);
   }
 
+  // ---- Mode faible connexion : bandeau hors-ligne ----
+  // Hors-ligne, l'espace de gestion ne peut pas charger ses données. On affiche
+  // un bandeau explicatif, pour ne pas laisser croire que tout reste consultable.
+  function applyOfflineNav() {
+    var offline = !navigator.onLine;
+    document.body.classList.toggle('mgt-offline', offline);
+    var banner = document.getElementById('mgt-offline-banner');
+    if (offline) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'mgt-offline-banner';
+        banner.className = 'mgt-offline-banner';
+        banner.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Vous êtes hors ligne — affichage du dernier état connu. Vos actions (messages, rendez-vous) seront envoyées au retour du réseau.</span>';
+        var main = document.getElementById('app-main') || document.querySelector('div.flex-1.ml-60');
+        var header = document.querySelector('#app-main header') || document.querySelector('header');
+        if (main && header) { main.insertBefore(banner, header); }
+        else if (main) { main.insertBefore(banner, main.firstChild); }
+        else { document.body.insertBefore(banner, document.body.firstChild); }
+      }
+      banner.style.display = 'flex';
+      document.documentElement.style.setProperty('--mgt-banner-h', (banner.offsetHeight || 0) + 'px');
+    } else if (banner) {
+      banner.style.display = 'none';
+      document.documentElement.style.setProperty('--mgt-banner-h', '0px');
+    }
+  }
+
   function init() {
     injectStyle();
     prepHeader();
@@ -989,6 +1022,15 @@
     applyVerificationRole();
     applyRoleNav();
     buildLiveNav();
+    applyOfflineNav();
+    window.addEventListener('online', applyOfflineNav);
+    window.addEventListener('offline', applyOfflineNav);
+    window.addEventListener('resize', function () {
+      var b = document.getElementById('mgt-offline-banner');
+      if (b && b.style.display !== 'none') {
+        document.documentElement.style.setProperty('--mgt-banner-h', (b.offsetHeight || 0) + 'px');
+      }
+    });
     if (global.MangooVendor) global.MangooVendor.registerRT();
 
     var bell = document.getElementById('btn-notifications');

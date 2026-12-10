@@ -557,7 +557,7 @@ html.dark {
     <div class="rounded-lg border overflow-hidden" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm);">
       <div class="p-5 border-b" style="border-color: rgb(var(--mgt-border));">
         <h3 class="h3" style="color: rgb(var(--mgt-foreground));"><i data-lucide="map" class="h-5 w-5 inline mr-2" style="color: rgb(var(--mgt-primary));"></i>Zone de couverture</h3>
-        <p class="caption mt-1" style="color: rgb(var(--mgt-muted-foreground));">Livraison disponible dans les quartiers indiques</p>
+        <p class="caption mt-1" id="coverage-subtitle" style="color: rgb(var(--mgt-muted-foreground));">Zone de couverture</p>
       </div>
       <div class="p-5">
         <!-- Miniature map -->
@@ -592,36 +592,12 @@ html.dark {
               <circle cx="280" cy="130" r="8" fill="rgb(var(--mgt-accent))" opacity=".95"/>
               <circle cx="280" cy="130" r="4" fill="rgb(var(--mgt-accent-foreground))"/>
             </g>
-            <!-- Quartiers desservis -->
-            <text x="280" y="112" font-family="var(--mgt-font-sans)" font-size="11" font-weight="600" fill="rgb(var(--mgt-primary-700))" text-anchor="middle">La Villette</text>
-            <text x="210" y="95" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Buttes-Chaumont</text>
-            <text x="350" y="110" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Belleville</text>
-            <text x="310" y="170" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Ourcq</text>
-            <text x="240" y="170" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Stalingrad</text>
-            <text x="295" y="195" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Crimée</text>
+            <!-- Ville desservie (libellé mis à jour dynamiquement) -->
+            <text id="coverage-map-label" x="280" y="150" font-family="var(--mgt-font-sans)" font-size="13" font-weight="600" fill="rgb(var(--mgt-primary-700))" text-anchor="middle">Zone desservie</text>
           </svg>
         </div>
-        <!-- Neighborhood Tags -->
-        <div class="flex flex-wrap gap-2 mt-4">
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> La Villette
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Buttes-Chaumont
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Belleville
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Ourcq
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Stalingrad
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Crimée
-          </span>
-        </div>
+        <!-- Villes desservies (rempli dynamiquement) -->
+        <div class="flex flex-wrap gap-2 mt-4" id="coverage-tags"></div>
       </div>
     </div>
   </section>
@@ -638,10 +614,10 @@ html.dark {
         </div>
         <p class="caption mb-4" style="color: rgb(var(--mgt-muted-foreground));">Plateforme e-commerce africaine connectant marchands locaux et clients via carte interactive, live shopping et chat temps reel.</p>
         <div class="flex gap-3">
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Facebook"><i data-lucide="facebook" class="h-4 w-4"></i></a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Twitter"><i data-lucide="twitter" class="h-4 w-4"></i></a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Instagram"><i data-lucide="instagram" class="h-4 w-4"></i></a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="LinkedIn"><i data-lucide="linkedin" class="h-4 w-4"></i></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Facebook"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Twitter / X"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Instagram"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0 1.802c-3.15 0-3.522.012-4.764.069-2.667.122-3.63 1.104-3.752 3.752-.057 1.242-.069 1.614-.069 4.764 0 3.15.012 3.522.069 4.764.122 2.648 1.086 3.63 3.752 3.752 1.242.057 1.614.069 4.764.069 3.15 0 3.522-.012 4.764-.069 2.663-.122 3.63-1.101 3.752-3.752.057-1.242.069-1.614.069-4.764 0-3.15-.012-3.522-.069-4.764-.122-2.648-1.089-3.63-3.752-3.752-1.242-.057-1.614-.069-4.764-.069zm0 3.06a5.041 5.041 0 110 10.082 5.041 5.041 0 010-10.082zm0 8.32a3.279 3.279 0 100-6.558 3.279 3.279 0 000 6.558zm6.425-8.528a1.178 1.178 0 11-2.356 0 1.178 1.178 0 012.356 0z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="LinkedIn"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.225 0z"/></svg></a>
         </div>
       </div>
       <div>
@@ -750,6 +726,10 @@ html.dark {
   .form-actions { flex-direction: column !important; }
   .desktop-only { display: none !important; }
   .map-container { height: 300px !important; }
+  /* Cibles tactiles : pied de page, icônes sociales et boutons de réservation */
+  footer a.caption, footer ul a { display: flex !important; align-items: center; min-height: 44px; }
+  footer .flex.gap-3 a { width: 44px !important; height: 44px !important; }
+  .book-btn { min-height: 44px; padding-top: 0; padding-bottom: 0; }
 }
 @media (min-width: 769px) {
   .mobile-menu-btn { display: none !important; }
@@ -790,6 +770,7 @@ html.dark {
 <script src="../assets/mangoo-client-data.js"></script>
 <script src="../assets/mangoo-vendor.js"></script>
 <script src="../assets/mangoo-payment.js"></script>
+<script src="../assets/mangoo-reviews.js"></script>
 <script>
 (function () {
   // Contexte prestataire — relié à Mangoo Connect+ (WebRTC).
@@ -798,12 +779,12 @@ html.dark {
     var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
     return m ? decodeURIComponent(m[1]) : null;
   }
-  var DEFAULT_VENDOR = 'pro-41cafa4bcb31';
+  var DEFAULT_VENDOR = 'pro-eb10536cd12d';
   var vendorId = urlParam('vendorId') || urlParam('id') || DEFAULT_VENDOR;
   window._mcpVendor = {
     id: null,
     vendorId: vendorId,
-    name: 'DAN Boutique',
+    name: 'DAN Coiffure',
     role: 'prestataire',
     category: 'salon',
     phone: '',
@@ -828,7 +809,7 @@ html.dark {
   var grid = document.getElementById('services-grid');
   var empty = document.getElementById('services-empty');
   var countEl = document.getElementById('services-count');
-  var vendorId = window._mcpVendor.vendorId || 'pro-41cafa4bcb31';
+  var vendorId = window._mcpVendor.vendorId || 'pro-eb10536cd12d';
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -842,6 +823,17 @@ html.dark {
   function fmtMgt(n) {
     return Number(n || 0).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ');
   }
+
+  // Métiers « produit artisanal » (fabrication / réparation) : le client achète
+  // en ligne sans rendez-vous. Les autres métiers (salon, massage, coaching…)
+  // conservent le parcours de réservation avec date et heure.
+  var ARTISAN_CATEGORIES = ['artisanat', 'artisanat-reparation', 'artisan', 'metier', 'reparation', 'couture', 'menuiserie', 'forge', 'poterie', 'ceramique', 'mecanique', 'soudure', 'fabrication', 'ebenisterie', 'atelier'];
+  function isArtisanVendor() {
+    var c = String((window._mcpVendor && window._mcpVendor.category) || '').toLowerCase().trim();
+    return ARTISAN_CATEGORIES.indexOf(c) !== -1;
+  }
+  // Frais de livraison forfaitaires pour un achat artisanal (retrait = gratuit).
+  var ARTISAN_DELIVERY_FEE = 500;
 
   // Politique de réservation du prestataire (règle produit : acompte réglé
   // exclusivement en mobile money, jamais en espèces). Le montant est
@@ -1057,14 +1049,14 @@ html.dark {
     var price = Number(service.price) || 0;
     window.MangooClient.addOrder({
       id: orderId,
-      provider: vendor.name || 'DAN Boutique',
+      provider: vendor.name || 'DAN Coiffure',
       initials: (vendor.name || 'CA').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'CA',
       service: service.name,
       amount: (window.MangooPrestations ? MangooPrestations.formatPrice(price) : price) + ' FCFA',
       date: dateLabel,
       status: 'en-cours',
       payment: acompteAmount > 0 ? 'Acompte mobile money' : 'Sur place',
-      vendorId: vendor.vendorId || 'pro-41cafa4bcb31',
+      vendorId: vendor.vendorId || 'pro-eb10536cd12d',
       kind: 'salon',
       bookingDate: date,
       bookingTime: time,
@@ -1088,9 +1080,227 @@ html.dark {
     t._timer = setTimeout(function () { t.style.opacity = '0'; t.style.transform = 'translate(-50%,16px)'; }, 3200);
   }
 
+  // ---- Achat direct « produit artisanal » (sans rendez-vous) ----
+  // L'artisan vend un produit (poterie, meuble, pièce forgée…) : le client
+  // choisit une quantité et un mode de remise (retrait ou livraison), puis
+  // règle en Mobile Money via le tunnel existant. La commande est créée côté
+  // serveur par /api/boutique/order (même flux que la boutique) et dupliquée
+  // dans l'historique local du client.
+  function openArtisanPurchaseModal(service) {
+    var vendor = window._mcpVendor;
+    var old = document.getElementById('artisan-modal');
+    if (old) old.remove();
+
+    var price = Number(service.price) || 0;
+    var unitPrice = (window.MangooPrestations ? MangooPrestations.formatPrice(price) : price) + ' FCFA';
+    var user = (window.MangooClient && window.MangooClient.getUser && window.MangooClient.getUser()) || {};
+    var defaultAddr = (window.MangooClient && window.MangooClient.getDefaultAddress && window.MangooClient.getDefaultAddress()) || null;
+    var prefillAddr = defaultAddr
+      ? [defaultAddr.line1, defaultAddr.line2, defaultAddr.city].filter(Boolean).join(', ')
+      : (user.address || '');
+
+    var modal = document.createElement('div');
+    modal.id = 'artisan-modal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9990;display:flex;align-items:center;justify-content:center;padding:20px;font-family:var(--mgt-font-sans);';
+    modal.innerHTML =
+      '<div style="background:rgb(var(--mgt-card));border:1px solid rgb(var(--mgt-border));border-radius:16px;width:100%;max-width:440px;max-height:90vh;overflow:auto;padding:24px;">' +
+        '<div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;">' +
+          '<div><h3 style="font-size:17px;font-weight:600;color:rgb(var(--mgt-foreground));margin:0;">Acheter en ligne</h3>' +
+          '<p style="font-size:13px;color:rgb(var(--mgt-muted-foreground));margin:2px 0 0;">' + esc(vendor.name) + '</p></div>' +
+          '<button id="artisan-close" style="background:none;border:none;color:rgb(var(--mgt-muted-foreground));font-size:22px;cursor:pointer;line-height:1;">&times;</button>' +
+        '</div>' +
+        '<div style="padding:12px;border:1px solid rgb(var(--mgt-border));border-radius:12px;margin-bottom:16px;background:rgb(var(--mgt-muted));">' +
+          '<p style="font-size:14px;font-weight:600;color:rgb(var(--mgt-foreground));margin:0;">' + esc(service.name) + '</p>' +
+          '<p style="font-size:12px;color:rgb(var(--mgt-muted-foreground));margin:2px 0 0;">' + esc(unitPrice) + (service.unit ? ' · ' + esc(service.unit) : '') + '</p>' +
+        '</div>' +
+        '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Quantité</label>' +
+        '<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">' +
+          '<button id="artisan-qty-minus" type="button" style="width:40px;height:40px;border:1px solid rgb(var(--mgt-border));border-radius:10px;background:transparent;color:rgb(var(--mgt-foreground));font-size:18px;cursor:pointer;">−</button>' +
+          '<input id="artisan-qty" type="number" min="1" value="1" style="flex:1;height:40px;padding:0 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;text-align:center;outline:none;box-sizing:border-box;">' +
+          '<button id="artisan-qty-plus" type="button" style="width:40px;height:40px;border:1px solid rgb(var(--mgt-border));border-radius:10px;background:transparent;color:rgb(var(--mgt-foreground));font-size:18px;cursor:pointer;">+</button>' +
+        '</div>' +
+        '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Mode de remise</label>' +
+        '<div style="display:flex;gap:10px;margin-bottom:16px;">' +
+          '<button id="artisan-fulfill-retrait" type="button" style="flex:1;height:40px;border:1px solid rgb(var(--mgt-primary));border-radius:10px;background:rgb(var(--mgt-primary-50));color:rgb(var(--mgt-primary-700));font-size:13px;font-weight:600;cursor:pointer;">Retrait</button>' +
+          '<button id="artisan-fulfill-livraison" type="button" style="flex:1;height:40px;border:1px solid rgb(var(--mgt-border));border-radius:10px;background:transparent;color:rgb(var(--mgt-foreground));font-size:13px;font-weight:600;cursor:pointer;">Livraison</button>' +
+        '</div>' +
+        '<div id="artisan-address-wrap" style="display:none;margin-bottom:12px;">' +
+          '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Adresse de livraison</label>' +
+          '<textarea id="artisan-address" rows="2" placeholder="Quartier, rue, repère…" style="width:100%;padding:10px 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:13px;outline:none;box-sizing:border-box;resize:vertical;">' + esc(prefillAddr) + '</textarea>' +
+        '</div>' +
+        '<div style="padding:12px;border:1px solid rgb(var(--mgt-border));border-radius:12px;margin-bottom:12px;background:rgb(var(--mgt-muted));font-size:13px;">' +
+          '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span style="color:rgb(var(--mgt-muted-foreground));">Sous-total</span><span id="artisan-subtotal" style="color:rgb(var(--mgt-foreground));font-weight:600;">' + esc(unitPrice) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span style="color:rgb(var(--mgt-muted-foreground));">Livraison</span><span id="artisan-fee" style="color:rgb(var(--mgt-foreground));font-weight:600;">Gratuit</span></div>' +
+          '<div style="display:flex;justify-content:space-between;padding:4px 0 0;border-top:1px solid rgb(var(--mgt-border));margin-top:4px;"><span style="font-weight:600;color:rgb(var(--mgt-foreground));">Total</span><span id="artisan-total" style="font-weight:700;color:rgb(var(--mgt-primary));">' + esc(unitPrice) + '</span></div>' +
+        '</div>' +
+        '<p id="artisan-error" style="font-size:12px;color:rgb(var(--mgt-error));min-height:16px;margin:0 0 8px;"></p>' +
+        '<button id="artisan-confirm" type="button" style="width:100%;height:44px;border:none;border-radius:10px;background:rgb(var(--mgt-accent));color:rgb(var(--mgt-accent-foreground));font-size:14px;font-weight:600;cursor:pointer;">Payer ' + esc(unitPrice) + '</button>' +
+      '</div>';
+    document.body.appendChild(modal);
+    if (window.lucide) window.lucide.createIcons();
+
+    var qty = 1;
+    var fulfillment = 'retrait';
+
+    function close() { modal.remove(); }
+    modal.querySelector('#artisan-close').onclick = close;
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+
+    var qtyInput = modal.querySelector('#artisan-qty');
+    var minus = modal.querySelector('#artisan-qty-minus');
+    var plus = modal.querySelector('#artisan-qty-plus');
+    var retBtn = modal.querySelector('#artisan-fulfill-retrait');
+    var livBtn = modal.querySelector('#artisan-fulfill-livraison');
+    var addrWrap = modal.querySelector('#artisan-address-wrap');
+    var addrInput = modal.querySelector('#artisan-address');
+    var subtotalEl = modal.querySelector('#artisan-subtotal');
+    var feeEl = modal.querySelector('#artisan-fee');
+    var totalEl = modal.querySelector('#artisan-total');
+    var errEl = modal.querySelector('#artisan-error');
+    var confirmBtn = modal.querySelector('#artisan-confirm');
+
+    function money(n) { return fmtMgt(n) + ' FCFA'; }
+    function currentTotal() {
+      var n = Math.max(1, Math.round(Number(qtyInput.value) || 1));
+      var sub = price * n;
+      var fee = fulfillment === 'livraison' ? ARTISAN_DELIVERY_FEE : 0;
+      return { qty: n, subtotal: sub, fee: fee, total: sub + fee };
+    }
+
+    function refresh() {
+      var c = currentTotal();
+      qty = c.qty;
+      qtyInput.value = String(qty);
+      subtotalEl.textContent = money(c.subtotal);
+      feeEl.textContent = c.fee === 0 ? 'Gratuit' : money(c.fee);
+      totalEl.textContent = money(c.total);
+      confirmBtn.textContent = 'Payer ' + money(c.total);
+      addrWrap.style.display = fulfillment === 'livraison' ? 'block' : 'none';
+      retBtn.style.borderColor = fulfillment === 'retrait' ? 'rgb(var(--mgt-primary))' : 'rgb(var(--mgt-border))';
+      retBtn.style.background = fulfillment === 'retrait' ? 'rgb(var(--mgt-primary-50))' : 'transparent';
+      retBtn.style.color = fulfillment === 'retrait' ? 'rgb(var(--mgt-primary-700))' : 'rgb(var(--mgt-foreground))';
+      livBtn.style.borderColor = fulfillment === 'livraison' ? 'rgb(var(--mgt-primary))' : 'rgb(var(--mgt-border))';
+      livBtn.style.background = fulfillment === 'livraison' ? 'rgb(var(--mgt-primary-50))' : 'transparent';
+      livBtn.style.color = fulfillment === 'livraison' ? 'rgb(var(--mgt-primary-700))' : 'rgb(var(--mgt-foreground))';
+    }
+
+    minus.onclick = function () { qtyInput.value = String(Math.max(1, Number(qtyInput.value) - 1)); refresh(); };
+    plus.onclick = function () { qtyInput.value = String(Math.max(1, Number(qtyInput.value) + 1)); refresh(); };
+    qtyInput.addEventListener('input', refresh);
+    qtyInput.addEventListener('change', refresh);
+    retBtn.onclick = function () { fulfillment = 'retrait'; refresh(); };
+    livBtn.onclick = function () { fulfillment = 'livraison'; refresh(); };
+
+    function resetConfirm() {
+      var c = currentTotal();
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Payer ' + money(c.total);
+    }
+
+    confirmBtn.onclick = function () {
+      refresh();
+      var address = fulfillment === 'livraison' ? (addrInput ? addrInput.value.trim() : '') : '';
+      if (fulfillment === 'livraison' && !address) {
+        errEl.textContent = 'Veuillez indiquer une adresse de livraison.';
+        return;
+      }
+      errEl.textContent = '';
+      if (!window.MangooPayment || typeof window.MangooPayment.collect !== 'function') {
+        errEl.textContent = 'Paiement mobile indisponible pour le moment.';
+        return;
+      }
+      var u = (window.MangooClient && window.MangooClient.getUser && window.MangooClient.getUser()) || {};
+      var c = currentTotal();
+      var order = {
+        items: [{ productId: String(service.id || ''), name: service.name, price: price, qty: c.qty }],
+        subtotal: c.subtotal,
+        deliveryFee: c.fee,
+        total: c.total,
+        fulfillment: fulfillment,
+        address: address,
+        paymentTiming: 'maintenant',
+        vendorId: vendor.vendorId || '',
+        vendorName: vendor.name || 'Prestataire',
+        clientName: u.fullName || u.name || 'Client',
+        clientPhone: u.phone || '',
+        clientEmail: u.email || '',
+        clientCity: u.city || ''
+      };
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Redirection vers le paiement…';
+      window.MangooPayment.collect({
+        amount: c.total,
+        title: 'Achat en ligne',
+        subtitle: service.name,
+        kind: 'boutique-order',
+        order: order,
+        onCancel: resetConfirm
+      }).then(function (detail) {
+        // Mode démo : la commande a été créée et soldée côté serveur, on
+        // confirme côté client (fermeture de la modale + historique local).
+        if (!detail || !detail.orderNo) return;
+        try { sessionStorage.removeItem('mgt_pending_order'); sessionStorage.removeItem('mgt_pending_confirmed'); } catch (e) {}
+        recordArtisanOrder(detail);
+        close();
+        var mode = (detail.fulfillment === 'livraison') ? 'livraison' : 'retrait';
+        showBookingToast('Commande ' + detail.orderNo + ' confirmée — ' + mode + '. Merci !');
+      }).catch(function (e) {
+        errEl.textContent = (e && e.message) || 'Paiement indisponible.';
+        resetConfirm();
+      });
+    };
+
+    refresh();
+  }
+
+  // Duplique la commande artisanale confirmée dans l'historique local du client
+  // (même règle que les réservations et les commandes boutique).
+  function recordArtisanOrder(detail) {
+    var vendor = window._mcpVendor;
+    if (!window.MangooClient || typeof window.MangooClient.addOrder !== 'function') return;
+    var items = (detail && detail.items) || [];
+    var serviceLabel = items.length === 1 ? items[0].name : (items.length + ' article(s)');
+    var user = (window.MangooClient.getUser && window.MangooClient.getUser()) || {};
+    window.MangooClient.addOrder({
+      id: detail.orderNo || ('CMD-' + Date.now().toString(36).toUpperCase()),
+      orderId: detail.orderId || '',
+      provider: detail.vendorName || vendor.name || 'Prestataire',
+      initials: (vendor.name || 'AR').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'AR',
+      service: serviceLabel,
+      amount: (window.MangooPrestations ? MangooPrestations.formatPrice(detail.total) : detail.total) + ' FCFA',
+      date: '',
+      status: 'en-cours',
+      payment: detail.operatorLabel || 'Mobile money',
+      vendorId: detail.vendorId || vendor.vendorId || '',
+      kind: 'artisanat',
+      items: items,
+      fulfillment: detail.fulfillment || 'retrait',
+      paymentTiming: detail.paymentTiming || 'maintenant',
+      createdAt: Date.now(),
+      clientName: user.fullName || user.name || 'Client',
+      clientPhone: user.phone || '',
+      clientEmail: user.email || '',
+      clientCity: user.city || '',
+      address: detail.address || ''
+    });
+  }
+
+  var __artisanOrderHandled = false;
+  function __handleArtisanOrderSuccess(detail) {
+    if (__artisanOrderHandled) return;
+    if (!detail || !detail.orderNo) return;
+    __artisanOrderHandled = true;
+    try { sessionStorage.removeItem('mgt_pending_order'); sessionStorage.removeItem('mgt_pending_confirmed'); } catch (e) {}
+    recordArtisanOrder(detail);
+    var mode = (detail.fulfillment === 'livraison') ? 'livraison' : 'retrait';
+    showBookingToast('Commande ' + detail.orderNo + ' confirmée — ' + mode + '. Merci !');
+  }
+  document.addEventListener('mgt:checkout:success', function (e) { __handleArtisanOrderSuccess(e && e.detail); });
+
   function renderServices(list) {
     if (!grid) return;
     grid.innerHTML = '';
+    var artisan = isArtisanVendor();
     var visible = (list || []).filter(function (s) { return s.available !== false; });
     if (countEl) countEl.textContent = String(visible.length);
     if (empty) empty.classList.toggle('hidden', visible.length > 0);
@@ -1135,21 +1345,30 @@ html.dark {
             (duration ? '<span class="caption ml-2" style="color: rgb(var(--mgt-muted-foreground));">~' + esc(duration) + '</span>' : '') +
           '</div>' +
           '<button class="book-btn inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground)); border-radius: var(--mgt-radius-sm); font-family: var(--mgt-font-sans);">' +
-            '<i data-lucide="calendar-check" class="h-3.5 w-3.5"></i>Réserver' +
+            '<i data-lucide="' + (artisan ? 'shopping-bag' : 'calendar-check') + '" class="h-3.5 w-3.5"></i>' + (artisan ? 'Acheter' : 'Réserver') +
           '</button>' +
         '</div>';
       grid.appendChild(card);
-      card.querySelector('.book-btn').addEventListener('click', function () { bookService(s); });
+      card.querySelector('.book-btn').addEventListener('click', function () { if (artisan) openArtisanPurchaseModal(s); else bookService(s); });
     });
 
     if (window.lucide) window.lucide.createIcons();
   }
 
-  if (window.MangooPrestations) {
-    MangooPrestations.api.list(vendorId)
-      .then(renderServices)
+  var __lastServices = null;
+  function loadServices() {
+    if (!window.MangooPrestations) return;
+    return MangooPrestations.api.list(vendorId)
+      .then(function (list) { __lastServices = list || []; renderServices(__lastServices); })
       .catch(function () { renderServices([]); });
   }
+  // Re-rendu lorsque la catégorie réelle du compte (salon vs artisan) est
+  // chargée après le premier rendu : le bouton passe de « Réserver » à
+  // « Acheter » pour les métiers artisanaux.
+  function refreshServicesMode() {
+    if (__lastServices) renderServices(__lastServices);
+  }
+  loadServices();
 
   function setText(el, value) {
     if (el && value != null && value !== '') el.textContent = value;
@@ -1232,6 +1451,7 @@ html.dark {
     window._mcpVendor.vendorId = match.vendorId || window._mcpVendor.vendorId;
     window._mcpVendor.name = match.name || window._mcpVendor.name;
     if (match.category) window._mcpVendor.category = match.category;
+    refreshServicesMode();
     if (match.phone) window._mcpVendor.phone = match.phone;
     if (match.lat != null) window._mcpVendor.lat = match.lat;
     if (match.lng != null) window._mcpVendor.lng = match.lng;
@@ -1275,6 +1495,36 @@ html.dark {
       if (!c) return;
       if (c.reservation) window._mcpVendor.reservation = c.reservation;
       var p = c.profile || {};
+      // Zone de couverture : refléter les villes réellement desservies (decouverte.villes),
+      // jamais une maquette statique parisienne.
+      var covVilles = (c.decouverte && Array.isArray(c.decouverte.villes) && c.decouverte.villes.length)
+        ? c.decouverte.villes
+        : (p.city ? [p.city] : []);
+      var covRayon = (c.decouverte && c.decouverte.rayonKm) || 0;
+      var covSub = document.getElementById('coverage-subtitle');
+      var covLabel = document.getElementById('coverage-map-label');
+      if (covVilles.length) {
+        var covPrimary = covVilles[0];
+        if (covSub) covSub.textContent = 'Livraison disponible à ' + covPrimary + (covRayon ? (' et ses environs (+' + covRayon + ' km)') : ' et ses environs');
+        if (covLabel) covLabel.textContent = covPrimary;
+        var covTags = document.getElementById('coverage-tags');
+        if (covTags) {
+          covTags.innerHTML = '';
+          covVilles.forEach(function (v) {
+            var s = document.createElement('span');
+            s.className = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs';
+            s.setAttribute('style', 'border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);');
+            var dot = document.createElement('i');
+            dot.setAttribute('data-lucide', 'circle');
+            dot.className = 'h-2 w-2';
+            dot.setAttribute('style', 'fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));');
+            s.appendChild(dot);
+            s.appendChild(document.createTextNode(' ' + v));
+            covTags.appendChild(s);
+          });
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }
       setText(document.getElementById('vendor-title'), p.enseigne || c.vendorName);
       if (p.enseigne || c.vendorName) window._mcpVendor.name = p.enseigne || c.vendorName;
       setText(document.getElementById('vendor-description'), p.description);
@@ -1284,6 +1534,8 @@ html.dark {
       if (p.lat != null) window._mcpVendor.lat = p.lat;
       if (p.lng != null) window._mcpVendor.lng = p.lng;
       if (p.category) {
+        window._mcpVendor.category = p.category;
+        refreshServicesMode();
         var m = categoryMeta(p.category);
         setText(document.getElementById('vendor-badge'), m.label);
         setIconName(document.getElementById('vendor-avatar-icon'), m.icon);
@@ -1319,6 +1571,14 @@ html.dark {
       if (window.lucide) window.lucide.createIcons();
     })
     .catch(function () {});
+
+  if (window.MangooReviews) window.MangooReviews.mount({
+    vendorId: vendorId,
+    containerId: 'reviews-section',
+    headerRatingId: 'vendor-rating',
+    headerReviewsId: 'vendor-reviews',
+    tabCountId: 'vendor-reviews-count'
+  });
 })();
 </script>
 <script src="../assets/mangoo-public-nav.js"></script>

@@ -25,7 +25,7 @@
     '.mgt-nav-logo{width:40px;height:40px;border-radius:10px;background:rgb(var(--mgt-primary));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;}',
     '.mgt-nav-title{font-size:16px;font-weight:700;color:rgb(var(--mgt-foreground));margin:0;}',
     '.mgt-nav-sub{font-size:12px;color:rgb(var(--mgt-muted-foreground));margin:0;}',
-    '.mgt-nav-close{border:none;background:none;cursor:pointer;color:rgb(var(--mgt-muted-foreground));font-size:18px;line-height:1;padding:6px;border-radius:8px;}',
+    '.mgt-nav-close{border:none;background:none;cursor:pointer;color:rgb(var(--mgt-muted-foreground));font-size:18px;line-height:1;padding:0;width:44px;height:44px;border-radius:8px;display:flex;align-items:center;justify-content:center;}',
     '.mgt-nav-close:hover{background:rgb(var(--mgt-muted));}',
     '.mgt-nav-list{flex:1;padding:12px;display:flex;flex-direction:column;gap:2px;}',
     '.mgt-nav-link{display:flex;align-items:center;gap:12px;padding:12px 12px;border-radius:10px;color:rgb(var(--mgt-foreground));text-decoration:none;font-size:14px;font-weight:500;}',
@@ -33,7 +33,8 @@
     '.mgt-nav-link.cta{margin-top:8px;background:rgb(var(--mgt-accent));color:rgb(var(--mgt-accent-foreground));justify-content:center;font-weight:600;}',
     '.mgt-nav-link.cta:hover{background:rgb(var(--mgt-accent));filter:brightness(1.05);}',
     '.mgt-nav-foot{padding:12px;border-top:1px solid rgb(var(--mgt-border));}',
-    '.mgt-live-dot-nav{position:relative;display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 2px rgb(var(--mgt-primary));}'
+    '.mgt-live-dot-nav{position:relative;display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;margin-left:6px;vertical-align:middle;box-shadow:0 0 0 2px rgb(var(--mgt-primary));}',
+    '@media (max-width:768px){header button[aria-label="Menu"]{min-width:44px;min-height:44px;padding:10px;}}'
   ].join('\n');
 
   function injectStyle() {

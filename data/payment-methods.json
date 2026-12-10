@@ -39,9 +39,18 @@
     "id": "free_mobile",
     "kind": "mobile-money",
     "operator": "free",
-    "name": "Free Mobile Sénégal",
+    "name": "Yas",
     "fee": 0.01,
     "feeLabel": "1 %",
+    "enabled": true
+  },
+  {
+    "id": "expresso_money",
+    "kind": "mobile-money",
+    "operator": "expresso",
+    "name": "Expresso Money",
+    "fee": 0.015,
+    "feeLabel": "1,5 %",
     "enabled": true
   },
   {

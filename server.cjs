@@ -547,6 +547,30 @@ function saveChatLog() {
   if (Array.isArray(arr)) chatLog = arr;
 })();
 
+// ---- Journal des pages vues (analytics interne) ----
+// Chaque entrée : { at, page, userId, role, name, sessionId, referrer }.
+// Permet à l'administrateur de savoir qui a consulté quelle page (suivi
+// post-prospection). Les visiteurs identifiés sont rattachés à leur compte
+// (jeton/session) ; les anonymes sont regroupés par sessionId.
+const PAGEVIEWS_FILE = 'pageviews.json';
+let pageviews = [];
+let pageviewsSaveTimer = null;
+function savePageviews() {
+  pageviews = pageviews.slice(-20000); // borne la rétention en mémoire
+  writeJsonAtomic(PAGEVIEWS_FILE, pageviews);
+}
+function queueSavePageviews() {
+  if (pageviewsSaveTimer) return;
+  pageviewsSaveTimer = setTimeout(function () {
+    pageviewsSaveTimer = null;
+    savePageviews();
+  }, 1500);
+}
+(function loadPageviews() {
+  const arr = readJsonFile(PAGEVIEWS_FILE, []);
+  if (Array.isArray(arr)) pageviews = arr.slice(-20000);
+})();
+
 // ---- Persistance de l'historique des appels ----
 // Même mécanisme que le chat : chaque appel (offre, réponse, rejet, fin, appel
 // manqué) est journalisé dans data/calls.json pour que l'historique survive à
@@ -1004,7 +1028,12 @@ function loadPrestations() {
   try {
     if (fs.existsSync(PRESTATIONS_FILE)) {
       const data = JSON.parse(fs.readFileSync(PRESTATIONS_FILE, 'utf8'));
-      if (Array.isArray(data)) { prestations = data; console.log('[Prestations] chargées :', prestations.length); return; }
+      if (Array.isArray(data)) {
+        prestations = purgeDemoByIdPrefix(data, ['p-dan-coiffure-']);
+        if (prestations.length !== data.length) { console.log('[Prestations] prestations de démonstration purgées (' + (data.length - prestations.length) + ').'); savePrestations(); }
+        console.log('[Prestations] chargées :', prestations.length);
+        return;
+      }
     }
   } catch (e) { console.error('[Prestations] lecture impossible, réinitialisation :', e.message); }
   prestations = seedPrestations();
@@ -1048,7 +1077,7 @@ function loadCatalogue() {
     if (fs.existsSync(CATALOGUE_FILE)) {
       const data = JSON.parse(fs.readFileSync(CATALOGUE_FILE, 'utf8'));
       if (Array.isArray(data)) {
-        catalogue = purgeDemoByIdPrefix(data, ['c-dan-']);
+        catalogue = purgeDemoByIdPrefix(data, ['c-dan-', 'demo-escrow-']);
         if (catalogue.length !== data.length) { console.log('[Catalogue] produits de démonstration purgés (' + (data.length - catalogue.length) + ').'); saveCatalogue(); }
         backfillCatalogueFloors();
         console.log('[Catalogue] chargé :', catalogue.length);
@@ -1208,6 +1237,45 @@ let trials = [];            // essais gratuits (une utilisation par vendeur/type
 const VENDOR_CONFIG_FILE = path.join(DATA_DIR, 'vendor-config.json');
 let vendorConfig = {};      // { [vendorId]: configDoc }
 
+// ---- Avis & notes clients ----
+// Chaque avis est rattaché à un professionnel (boutique ou prestataire) via
+// son id de routage canonique. La note moyenne est recalculée à la lecture :
+// aucune note statique/démo n'est exposée quand il n'y a pas d'avis réel.
+let reviews = [];
+function saveReviews() { writeJsonAtomic('reviews.json', reviews); }
+function loadReviews() {
+  const arr = readJsonFile('reviews.json', []);
+  reviews = Array.isArray(arr) ? arr : [];
+}
+loadReviews();
+
+function reviewsForVendor(vendorId) {
+  const cid = canonicalRoutingId(vendorId);
+  return reviews.filter(function (r) {
+    return r && r.status !== 'hidden' && canonicalRoutingId(r.vendorId) === cid;
+  }).sort(function (a, b) {
+    return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  });
+}
+function reviewsAggregate(vendorId) {
+  const list = reviewsForVendor(vendorId);
+  if (!list.length) return { average: null, count: 0 };
+  let sum = 0;
+  list.forEach(function (r) { sum += Math.max(1, Math.min(5, Number(r.rating) || 0)); });
+  return { average: Math.round((sum / list.length) * 10) / 10, count: list.length };
+}
+function publicReview(r) {
+  return {
+    id: r.id,
+    rating: Math.max(1, Math.min(5, Number(r.rating) || 5)),
+    comment: String(r.comment || ''),
+    authorName: String(r.authorName || 'Client'),
+    createdAt: r.createdAt || null,
+    reply: r.reply ? String(r.reply) : null,
+    repliedAt: r.repliedAt || null
+  };
+}
+
 const ABONNEMENT_PLANS = [
   { id: 'decouverte', name: 'Découverte', price: 0, priceLabel: 'FCFA / mois', icon: 'sprout', commission: 8, features: ['Fiche en ligne', 'Catalogue 3 produits', 'Badge de base', 'Messagerie'] },
   { id: 'visibilite', name: 'Visibilité', price: 5000, priceLabel: 'FCFA / mois', icon: 'eye', commission: 5, features: ['Catalogue 50 produits', 'Boosters', 'Badge Promo', 'Statistiques simples'] },
@@ -1247,7 +1315,7 @@ function seedVendorConfig() {
         dimanche: { open: false, openTime: '', closeTime: '' }
       },
       paiements: {
-        methods: ['wave', 'orange_money', 'mtn_momo', 'moov_money', 'free_mobile'],
+        methods: ['wave', 'orange_money', 'mtn_momo', 'moov_money', 'free_mobile', 'expresso_money'],
         acceptOnline: true
       },
       notifications: {
@@ -1398,7 +1466,7 @@ function blankVendorConfig(vendorId) {
       dimanche: { open: false, openTime: '', closeTime: '' }
     },
     paiements: {
-      methods: ['wave', 'orange_money', 'mtn_momo', 'moov_money', 'free_mobile'],
+      methods: ['wave', 'orange_money', 'mtn_momo', 'moov_money', 'free_mobile', 'expresso_money'],
       acceptOnline: true
     },
     // Réservation + acompte. Réglé PAR PRESTATAIRE (voir dashboard-agenda /
@@ -2555,7 +2623,7 @@ function carteVendors() {
     // Ne jamais exposer une note nulle : une note absente ou égale à 0 est
     // ramenée à la note par défaut (4.5). Corrige les cartes « ★ 0 » vues en
     // production lorsque vendor-config.json enregistre rating:0.
-    const rating = (Number.isFinite(rawRating) && rawRating > 0) ? rawRating : 4.5;
+    let rating = (Number.isFinite(rawRating) && rawRating > 0) ? rawRating : 4.5;
 
     // Coordonnées + ville normalisées : les comptes « other » (ancienne option
     // « Autre ») sont ré-affectés à une vraie ville pour ne pas disparaître de
@@ -2595,6 +2663,12 @@ function carteVendors() {
     }
 
     const cid = canonicalRoutingId(u.vendorId || u.id);
+    // Note réelle issue des avis clients (anomalie 5). Dès qu'au moins un avis
+    // existe, la note affichée reflète la moyenne réelle et le nombre d'avis.
+    const agg = reviewsAggregate(cid);
+    const reviewCount = agg.count;
+    if (agg.count > 0 && agg.average != null) rating = agg.average;
+
     list.push({
       id: nextId++,
       vendorId: cid,
@@ -2607,6 +2681,7 @@ function carteVendors() {
       lat: lat,
       lng: lng,
       rating: rating,
+      reviewCount: reviewCount,
       price: '$$',
       live: isVendorLive(u.vendorId || u.id),
       desc: profile.description || '',
@@ -3004,7 +3079,8 @@ const MOBILE_MONEY_OPERATORS = {
   wave: { id: 'wave', label: 'Wave', code: 'WAVE', fee: 0.01, feeLabel: '1 %', configKeys: ['WAVE_API_KEY', 'WAVE_SECRET_KEY'], countries: ['SN', 'CI', 'ML', 'BF', 'GN', 'GM', 'BJ', 'TG'] },
   mtn: { id: 'mtn', label: 'MTN Mobile Money', code: 'MOMO', fee: 0.015, feeLabel: '1,5 %', configKeys: ['MTN_MOMO_API_KEY', 'MTN_MOMO_SUBSCRIPTION_KEY'], countries: ['SN', 'CI', 'CM', 'GH', 'UG', 'ZM', 'GN', 'BJ'] },
   moov: { id: 'moov', label: 'Moov Money', code: 'MOOV', fee: 0.015, feeLabel: '1,5 %', configKeys: ['MOOV_API_KEY', 'MOOV_CLIENT_ID'], countries: ['SN', 'CI', 'BF', 'TG', 'NE', 'BJ'] },
-  free: { id: 'free', label: 'Free Mobile Sénégal', code: 'FREE', fee: 0.01, feeLabel: '1 %', configKeys: ['FREE_MOBILE_API_KEY', 'FREE_MOBILE_CLIENT_ID'], countries: ['SN'] }
+  free: { id: 'free', label: 'Yas', code: 'FREE', fee: 0.01, feeLabel: '1 %', configKeys: ['FREE_MOBILE_API_KEY', 'FREE_MOBILE_CLIENT_ID'], countries: ['SN'] },
+  expresso: { id: 'expresso', label: 'Expresso Money', code: 'EXP', fee: 0.015, feeLabel: '1,5 %', configKeys: ['EXPRESSO_API_KEY', 'EXPRESSO_CLIENT_ID'], countries: ['SN'] }
 };
 
 const OFFRE_DU_JOUR_TIERS = [
@@ -3019,7 +3095,8 @@ function seedPaymentMethods() {
     { id: 'wave', kind: 'mobile-money', operator: 'wave', name: 'Wave', fee: 0.01, feeLabel: '1 %', enabled: true },
     { id: 'mtn_momo', kind: 'mobile-money', operator: 'mtn', name: 'MTN Mobile Money', fee: 0.015, feeLabel: '1,5 %', enabled: true },
     { id: 'moov_money', kind: 'mobile-money', operator: 'moov', name: 'Moov Money', fee: 0.015, feeLabel: '1,5 %', enabled: true },
-    { id: 'free_mobile', kind: 'mobile-money', operator: 'free', name: 'Free Mobile Sénégal', fee: 0.01, feeLabel: '1 %', enabled: true },
+    { id: 'free_mobile', kind: 'mobile-money', operator: 'free', name: 'Yas', fee: 0.01, feeLabel: '1 %', enabled: true },
+    { id: 'expresso_money', kind: 'mobile-money', operator: 'expresso', name: 'Expresso Money', fee: 0.015, feeLabel: '1,5 %', enabled: true },
     { id: 'card', kind: 'card', operator: null, name: 'Carte bancaire', fee: 0.029, feeLabel: '2,9 %', enabled: true },
     { id: 'paypal', kind: 'wallet', operator: null, name: 'PayPal', fee: 0.039, feeLabel: '3,9 %', enabled: true }
   ];
@@ -3089,7 +3166,12 @@ function loadBoutiqueOrders() {
   try {
     if (fs.existsSync(BOUTIQUE_ORDERS_FILE)) {
       const data = JSON.parse(fs.readFileSync(BOUTIQUE_ORDERS_FILE, 'utf8'));
-      if (Array.isArray(data)) { boutiqueOrders = data; console.log('[Boutique] commandes chargées :', boutiqueOrders.length); return; }
+      if (Array.isArray(data)) {
+        boutiqueOrders = purgeDemoByIdPrefix(data, ['cmd-escrow-demo-']);
+        if (boutiqueOrders.length !== data.length) { console.log('[Boutique] commandes de démonstration purgées (' + (data.length - boutiqueOrders.length) + ').'); saveBoutiqueOrders(); }
+        console.log('[Boutique] commandes chargées :', boutiqueOrders.length);
+        return;
+      }
     }
   } catch (e) { console.error('[Boutique] commandes illisibles, réinitialisation :', e.message); }
   boutiqueOrders = [];
@@ -3102,6 +3184,24 @@ function saveBoutiqueOrders() {
 function boutiqueOrderForId(id) {
   const i = String(id || '');
   return boutiqueOrders.find(function (o) { return o && (o.id === i || o.orderNo === i); }) || null;
+}
+
+// Statuts opérationnels exposés au module « Commandes » du dashboard pro.
+// Ils sont distincts du statut financier serveur (a_regler, en_attente, payee,
+// sequestre…) pour ne jamais corrompre le cycle de règlement Mobile Money.
+const VENDOR_ORDER_STATUSES = ['commandee', 'confirmee', 'en-preparation', 'en-livraison', 'livree', 'annulee'];
+
+// Traduit l'état d'une commande en statut opérationnel affiché par le pro.
+// `order.vendorStatus` prime dès qu'il a été défini par le vendeur ; sinon on
+// dérive une valeur cohérente depuis le statut financier serveur.
+function vendorFulfillmentStatus(order) {
+  if (order && order.vendorStatus && VENDOR_ORDER_STATUSES.indexOf(order.vendorStatus) !== -1) {
+    return order.vendorStatus;
+  }
+  const s = String((order && order.status) || '').toLowerCase();
+  if (s === 'payee' || s === 'sequestre') return 'confirmee';
+  if (s === 'annulee') return 'annulee';
+  return 'commandee';
 }
 
 /* ------------------------------------------------------------------ *
@@ -3810,22 +3910,20 @@ function operatorConfigured(id) {
   return op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; });
 }
 
-// Interrupteur maître du paiement. Tant que PAYMENT_MODE n'est pas « live »,
-// AUCUN paiement n'est possible : le tunnel refuse la transaction au lieu de
-// la simuler. Il n'existe plus de mode démonstration. Le passage en production
-// exige donc PAYMENT_MODE=live ET les clés API de l'opérateur.
-const PAYMENT_MODE = String(process.env.PAYMENT_MODE || '').toLowerCase();
+// Mode de paiement global. Par défaut « demo » : aucun appel réel à un
+// opérateur de Mobile Money n'est effectué. Le passage en production réelle
+// exige PAYMENT_MODE=live ET les clés API validées de l'opérateur.
+const PAYMENT_MODE = String(process.env.PAYMENT_MODE || 'demo').toLowerCase();
 
 function paymentModeActive() {
-  return PAYMENT_MODE === 'live' ? 'live' : 'unavailable';
+  return PAYMENT_MODE === 'live' ? 'live' : 'demo';
 }
 
-// Mode d'un opérateur donné. Deux états seulement : « live » (mode global live
-// ET clés API présentes) ou « unavailable » — auquel cas tout paiement est
-// refusé, jamais simulé.
+// Mode d'un opérateur donné. En démonstration, il est toujours « demo »,
+// même si des clés sont présentes par erreur (aucune somme n'est débitée).
 function operatorMode(id) {
-  if (paymentModeActive() !== 'live') return 'unavailable';
-  return operatorConfigured(id) ? 'live' : 'unavailable';
+  if (paymentModeActive() !== 'live') return 'demo';
+  return operatorConfigured(id) ? 'live' : 'demo';
 }
 
 function tierById(id) {
@@ -3860,29 +3958,48 @@ function ledgerNet(userId) {
  * ------------------------------------------------------------------ *
  *  Le reste de l'application ne dépend JAMAIS d'un opérateur précis :
  *    Commande / Recharge -> PaymentService -> PaymentProvider
- *  Il n'existe AUCUN provider de démonstration. Si un opérateur n'a pas de
- *  passerelle réelle configurée, `paymentProviderFor` renvoie `null` et
- *  l'appelant DOIT refuser la transaction : on ne simule jamais un débit.
+ *  Aujourd'hui, seul DemoPaymentProvider est actif : « initier » puis
+ *  « confirmer » simule un débit, sans AUCUN appel réel à Orange Money,
+ *  Wave, MTN MoMo, Moov Money ou Free Mobile.
  *
- *  Passerelles réelles branchées (checkout redirect) : Wave et Orange Money.
- *  Restent à ajouter (sans inventer d'API) : MTNMoMoProvider, MoovProvider,
- *  FreeMoneyProvider — il suffira de compléter `paymentProviderFor`.
+ *  Quand les vraies API seront validées, on ajoutera (sans inventer
+ *  d'API) : OrangeMoneyProvider, WaveProvider, MTNMoMoProvider,
+ *  MoovProvider, FreeMoneyProvider — il suffira de remplacer le provider
+ *  actif, sans refaire toute l'application.
  * ------------------------------------------------------------------ */
+const DemoPaymentProvider = {
+  id: 'demo',
+  label: 'Paiement démonstration',
+  // Aucun appel réseau : on prépare simplement les métadonnées de simulation.
+  initiate() {
+    return {
+      mode: 'demo',
+      operatorRef: null,
+      instructions: 'Paiement en mode démonstration — aucune somme réelle n\'est débitée. Confirmez pour simuler la transaction.'
+    };
+  },
+  // Simule la réussite du paiement. Ne contacte aucun opérateur.
+  confirm(txn) {
+    txn.status = 'completed';
+    txn.mode = 'demo';
+    txn.paidAt = new Date().toISOString();
+    txn.providerRef = 'DEMO-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+    return { success: true };
+  }
+};
 
-// Sélection du provider par opérateur. Renvoie `null` quand l'opérateur n'a
-// pas de passerelle réelle : MTN, Moov et Free n'ont pas encore de provider et
-// sont donc indisponibles (jamais simulés).
+// Provider actif (point de bascule unique vers les opérateurs réels).
+const activePaymentProvider = DemoPaymentProvider;
+
+// Sélection du provider par opérateur. En mode démo, on conserve toujours le
+// DemoPaymentProvider (aucun appel réel). En mode live, Wave et Orange Money
+// sont branchés en réel (checkout redirect) ; les autres opérateurs (MTN, Moov,
+// Free) restent en démo tant que leur provider n'est pas implémenté.
 function paymentProviderFor(op) {
-  if (!op || paymentModeActive() !== 'live') return null;
-  if (op.id === 'wave' && wavePayment && wavePayment.configured()) return wavePayment.WavePaymentProvider;
-  if (op.id === 'orange' && orangeMoney && orangeMoney.configured()) return orangeMoney.OrangeMoneyProvider;
-  return null;
-}
-
-// Message de refus unique, réutilisé par tous les points d'entrée du paiement.
-function paymentUnavailableError(op) {
-  return 'Paiement indisponible : aucune passerelle Mobile Money n\'est configurée'
-    + (op && op.label ? ' pour ' + op.label : '') + '. Aucune somme n\'a été débitée.';
+  if (paymentModeActive() !== 'live') return DemoPaymentProvider;
+  if (op && op.id === 'wave' && wavePayment && wavePayment.configured()) return wavePayment.WavePaymentProvider;
+  if (op && op.id === 'orange' && orangeMoney && orangeMoney.configured()) return orangeMoney.OrangeMoneyProvider;
+  return DemoPaymentProvider;
 }
 
 function recordTransaction(fields) {
@@ -3896,7 +4013,7 @@ function recordTransaction(fields) {
     amount: 0,
     feeAmount: 0,
     total: 0,
-    mode: 'manual'
+    mode: 'demo'
   }, fields || {});
   t.total = Math.round((Number(t.amount) || 0) + (Number(t.feeAmount) || 0));
   transactions.unshift(t);
@@ -3910,12 +4027,9 @@ function initiateMobilePayment(opts) {
   if (!op) return { ok: false, error: 'Opérateur inconnu : ' + opts.operator };
   const amount = Math.round(Number(opts.amount) || 0);
   if (amount <= 0) return { ok: false, error: 'Montant invalide.' };
-  // Aucune passerelle réelle disponible -> on refuse, on n'enregistre aucune
-  // transaction et on ne simule jamais un débit.
-  const provider = paymentProviderFor(op);
-  if (!provider) return { ok: false, error: paymentUnavailableError(op), paymentUnavailable: true };
   const mode = operatorMode(op.id);
   const feeAmount = Math.round(amount * op.fee);
+  const sim = activePaymentProvider.initiate(op);
   const txn = recordTransaction({
     userId: String(opts.userId || ''),
     userType: opts.userType || 'client',
@@ -3929,7 +4043,9 @@ function initiateMobilePayment(opts) {
     description: String(opts.description || ''),
     reference: String(opts.reference || ''),
     mode: mode,
-    status: 'pending'
+    status: 'pending',
+    operatorRef: sim.operatorRef,
+    instructions: sim.instructions
   });
   return { ok: true, transaction: txn, paymentMode: mode, operator: { id: op.id, label: op.label, mode: mode, fee: op.fee, feeLabel: op.feeLabel } };
 }
@@ -3938,13 +4054,18 @@ function confirmMobilePayment(txnId, opts) {
   const txn = transactions.find(function (t) { return t.id === txnId; });
   if (!txn) return { ok: false, error: 'Transaction introuvable.' };
   if (txn.status !== 'pending' && txn.status !== 'initiated') return { ok: false, error: 'Transaction déjà traitée (' + txn.status + ').' };
-  const op = operatorById(txn.operator);
-  const provider = paymentProviderFor(op);
-  if (!provider) return { ok: false, error: paymentUnavailableError(op), paymentUnavailable: true };
+  const fail = opts && (opts.fail === true || String(opts.otp || '') === '0000');
   txn.updatedAt = new Date().toISOString();
-  const result = provider.confirm(txn);
+  if (fail) {
+    txn.status = 'failed';
+    txn.mode = 'demo';
+    txn.failedReason = 'Confirmation refusée (code invalide).';
+    saveTransactions();
+    return { ok: true, transaction: txn, success: false, paymentMode: 'demo' };
+  }
+  const result = activePaymentProvider.confirm(txn);
   saveTransactions();
-  return { ok: true, transaction: txn, success: result.success, paymentMode: txn.mode || 'manual' };
+  return { ok: true, transaction: txn, success: result.success, paymentMode: txn.mode || 'demo' };
 }
 
 /* ------------------------------------------------------------------ *
@@ -3957,6 +4078,75 @@ function confirmMobilePayment(txnId, opts) {
  *  via le polling /checkout/status. Chaque `kind` applique l'effet métier
  *  correspondant (offres du jour, boosters, négociation, commande boutique).
  * ------------------------------------------------------------------ */
+function releaseBoutiqueOrder(order, txnId) {
+  if (!order) return { ok: false, reason: 'missing' };
+  if (order.status === 'payee') return { ok: true, reason: 'already-paid' };
+  const now = nowIso();
+  order.status = 'payee';
+  order.paidAt = order.paidAt || now;
+  order.releasedAt = now;
+  if (txnId) order.transactionId = txnId;
+  order.updatedAt = now;
+  // Décrémente le stock des produits commandés (idempotent : une seule fois).
+  (order.items || []).forEach(function (it) {
+    const pid = String((it && it.productId) || '');
+    if (!pid) return;
+    const product = catalogue.find(function (p) { return p && p.id === pid; });
+    if (product && Number(product.stock) > 0) {
+      product.stock = Math.max(0, Number(product.stock) - Math.max(1, Math.round(Number((it && it.qty) || 1))));
+    }
+  });
+  saveCatalogue();
+  // Enregistre le règlement vendeur (net de commission) au journal :
+  // aucun solde stocké — la somme due est tracée en transaction et sera
+  // versée au vendeur en Mobile Money (conformité BCEAO).
+  const vendorUser = userByRoutingId(order.vendorId);
+  const vendorKey = vendorUser ? vendorUser.id : canonicalRoutingId(order.vendorId);
+  const gross = Math.round(Number(order.total) || 0);
+  const rate = planCommissionFor(order.vendorId);
+  const commission = Math.round(gross * rate / 100);
+  const net = gross - commission;
+  recordTransaction({
+    userId: vendorKey,
+    userType: vendorUser ? vendorUser.role : 'vendeur',
+    kind: 'boutique-order-settlement',
+    operator: null,
+    operatorLabel: null,
+    amount: net,
+    feeAmount: commission,
+    description: 'Vente boutique — ' + (order.orderNo || order.ref || order.id),
+    reference: String(order.id || ''),
+    mode: 'internal',
+    status: 'completed',
+    paidAt: now
+  });
+  order.commissionRate = rate;
+  order.commissionAmount = commission;
+  order.settlementAmount = net;
+  saveBoutiqueOrders();
+  // Notifie le prestataire en temps réel : la commande est soldée (libérée).
+  const vendorWs = vendorSockets.get(String(order.vendorId || ''));
+  if (vendorWs && vendorWs.readyState === 1) {
+    try {
+      vendorWs.send(JSON.stringify({
+        type: 'boutique-order-paid',
+        order: {
+          id: order.id,
+          orderNo: order.orderNo,
+          vendorId: order.vendorId,
+          fulfillment: order.fulfillment,
+          paymentTiming: order.paymentTiming || 'maintenant',
+          total: order.total,
+          settlementAmount: order.settlementAmount,
+          paidAt: order.paidAt
+        }
+      }));
+    } catch (e) {}
+  }
+  console.log('[Boutique] commande soldée :', order.orderNo, '—', order.vendorName, '(' + net + ' FCFA nets)');
+  return { ok: true };
+}
+
 function settleTransaction(txn) {
   if (!txn) return { ok: false, reason: 'missing' };
   if (txn.settled) return { ok: true, reason: 'already-settled' };
@@ -4062,67 +4252,19 @@ function settleTransaction(txn) {
     const orderId = String(meta.orderId || meta.id || '');
     const order = boutiqueOrderForId(orderId);
     if (order && order.status !== 'payee') {
-      order.status = 'payee';
-      order.paidAt = now;
-      order.transactionId = txn.id;
-      order.updatedAt = now;
-      // Décrémente le stock des produits commandés (idempotent : une seule fois).
-      (order.items || []).forEach(function (it) {
-        const pid = String((it && it.productId) || '');
-        if (!pid) return;
-        const product = catalogue.find(function (p) { return p && p.id === pid; });
-        if (product && Number(product.stock) > 0) {
-          product.stock = Math.max(0, Number(product.stock) - Math.max(1, Math.round(Number((it && it.qty) || 1))));
-        }
-      });
-      saveCatalogue();
-      // Enregistre le règlement vendeur (net de commission) au journal :
-      // aucun solde stocké — la somme due est tracée en transaction et sera
-      // versée au vendeur en Mobile Money (conformité BCEAO).
-      const vendorUser = userByRoutingId(order.vendorId);
-      const vendorKey = vendorUser ? vendorUser.id : canonicalRoutingId(order.vendorId);
-      const gross = Math.round(Number(order.total) || 0);
-      const rate = planCommissionFor(order.vendorId);
-      const commission = Math.round(gross * rate / 100);
-      const net = gross - commission;
-      recordTransaction({
-        userId: vendorKey,
-        userType: vendorUser ? vendorUser.role : 'vendeur',
-        kind: 'boutique-order-settlement',
-        operator: null,
-        operatorLabel: null,
-        amount: net,
-        feeAmount: commission,
-        description: 'Vente boutique — ' + (order.orderNo || order.ref || order.id),
-        reference: String(order.id || ''),
-        mode: 'internal',
-        status: 'completed',
-        paidAt: now
-      });
-      order.commissionRate = rate;
-      order.commissionAmount = commission;
-      order.settlementAmount = net;
-      saveBoutiqueOrders();
-      // Notifie le prestataire en temps réel : la commande est soldée.
-      const vendorWs = vendorSockets.get(String(order.vendorId || ''));
-      if (vendorWs && vendorWs.readyState === 1) {
-        try {
-          vendorWs.send(JSON.stringify({
-            type: 'boutique-order-paid',
-            order: {
-              id: order.id,
-              orderNo: order.orderNo,
-              vendorId: order.vendorId,
-              fulfillment: order.fulfillment,
-              paymentTiming: order.paymentTiming || 'maintenant',
-              total: order.total,
-              settlementAmount: order.settlementAmount,
-              paidAt: order.paidAt
-            }
-          }));
-        } catch (e) {}
+      // Séquestre (escrow) : le paiement est encaissé mais la somme reste
+      // bloquée jusqu'à la confirmation de réception par le client. Le
+      // vendeur n'est crédité qu'à la libération (voir releaseBoutiqueOrder).
+      if (order.paymentTiming === 'escrow' && order.status !== 'sequestre') {
+        order.status = 'sequestre';
+        order.paidAt = now;
+        order.transactionId = txn.id;
+        order.updatedAt = now;
+        saveBoutiqueOrders();
+        console.log('[Boutique] commande séquestrée (escrow) :', order.orderNo, '—', order.vendorName);
+      } else {
+        releaseBoutiqueOrder(order, txn.id);
       }
-      console.log('[Boutique] commande soldée :', order.orderNo, '—', order.vendorName, '(' + net + ' FCFA nets)');
     }
   }
 
@@ -5576,6 +5718,90 @@ function handleHttp(req, res) {
     res.end(JSON.stringify({ ok: true, peers, chat: chatLog.length, appointments: appointmentLog.length }));
     return;
   }
+  if (urlPath === '/api/analytics/pageview') {
+    if (req.method !== 'POST') {
+      res.writeHead(405, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Méthode non autorisée.' }));
+      return;
+    }
+    readJsonBody(req, function (err, body) {
+      if (err) {
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Corps invalide.' }));
+        return;
+      }
+      // Ignore les robots / crawlers pour ne pas fausser les chiffres.
+      const ua = String(req.headers['user-agent'] || '').toLowerCase();
+      if (/(bot|crawler|spider|slurp|bingpreview|facebookexternalhit|headless|preview)/.test(ua)) {
+        res.writeHead(204, JSON_HEADERS);
+        res.end();
+        return;
+      }
+      const user = userFromReq(req);
+      pageviews.push({
+        at: new Date().toISOString(),
+        page: String(body.page || '').slice(0, 300) || '/',
+        userId: user ? String(user.vendorId || user.id || '') : '',
+        role: user ? String(user.role || '') : 'guest',
+        name: user ? String(user.enseigne || user.name || user.fullName || user.phone || user.email || '') : '',
+        sessionId: String(body.sessionId || '').slice(0, 64),
+        referrer: String(body.referrer || '').slice(0, 512)
+      });
+      queueSavePageviews();
+      res.writeHead(204, JSON_HEADERS);
+      res.end();
+    });
+    return;
+  }
+  if (urlPath === '/api/admin/analytics') {
+    const adminToken = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || queryParam(req, 'token');
+    const adminUser = userByToken(adminToken);
+    if (!adminUser || adminUser.role !== 'admin') {
+      res.writeHead(401, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Accès réservé aux administrateurs.' }));
+      return;
+    }
+    if (req.method !== 'GET') {
+      res.writeHead(405, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Méthode non autorisée.' }));
+      return;
+    }
+    const days = Math.max(1, Math.min(365, parseInt(queryParam(req, 'days'), 10) || 30));
+    const roleFilter = String(queryParam(req, 'role') || '').toLowerCase();
+    const q = String(queryParam(req, 'q') || '').toLowerCase();
+    const since = Date.now() - days * 86400000;
+    let list = pageviews.filter(function (p) {
+      if (!p || !p.at) return false;
+      const t = Date.parse(p.at);
+      if (isNaN(t) || t < since) return false;
+      if (roleFilter && String(p.role || '').toLowerCase() !== roleFilter) return false;
+      if (q) {
+        const hay = (String(p.name || '') + ' ' + String(p.page || '') + ' ' + String(p.userId || '')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+
+    const dailyMap = {};
+    const sessMap = {};
+    list.forEach(function (p) {
+      const day = String(p.at).slice(0, 10);
+      if (!dailyMap[day]) dailyMap[day] = { day: day, pageviews: 0, sessions: 0 };
+      dailyMap[day].pageviews++;
+      const k = p.userId || p.sessionId || '';
+      if (k) {
+        if (!sessMap[day]) sessMap[day] = {};
+        sessMap[day][k] = true;
+      }
+    });
+    Object.keys(sessMap).forEach(function (d) { if (dailyMap[d]) dailyMap[d].sessions = Object.keys(sessMap[d]).length; });
+    const summary = Object.keys(dailyMap).map(function (d) { return dailyMap[d]; }).sort(function (a, b) { return a.day < b.day ? -1 : 1; });
+
+    const entries = list.slice(-2000);
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, days: days, total: entries.length, summary: summary, entries: entries }));
+    return;
+  }
   if (urlPath === '/orders/live') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ orders: liveOrdersLog }));
@@ -5841,6 +6067,125 @@ function handleHttp(req, res) {
     }
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: false, error: 'méthode non autorisée' }));
+    return;
+  }
+  if (urlPath === '/api/reviews') {
+    if (req.method === 'GET') {
+      const vendor = queryParam(req, 'vendor');
+      if (!vendor) {
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Paramètre vendor manquant.' }));
+        return;
+      }
+      const agg = reviewsAggregate(vendor);
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({
+        ok: true,
+        vendorId: canonicalRoutingId(vendor),
+        average: agg.average,
+        count: agg.count,
+        reviews: reviewsForVendor(vendor).map(publicReview)
+      }));
+      return;
+    }
+    if (req.method === 'POST') {
+      readJsonBody(req, function (err, body) {
+        if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Corps invalide.' })); return; }
+        const author = userFromReq(req);
+        if (!author) {
+          res.writeHead(401, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Connectez-vous pour laisser un avis.', needLogin: true }));
+          return;
+        }
+        const vendorId = String(body && body.vendorId || '').trim();
+        if (!vendorId) {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Professionnel introuvable.' }));
+          return;
+        }
+        const targetCid = canonicalRoutingId(vendorId);
+        const authorVendorCid = author.vendorId ? canonicalRoutingId(author.vendorId) : '';
+        if (authorVendorCid && authorVendorCid === targetCid) {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Vous ne pouvez pas noter votre propre fiche.' }));
+          return;
+        }
+        const rating = Math.round(Number(body && body.rating));
+        if (!isFinite(rating) || rating < 1 || rating > 5) {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Note invalide (1 à 5 étoiles).' }));
+          return;
+        }
+        const comment = String(body && body.comment || '').trim();
+        if (comment.length < 2 || comment.length > 1000) {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Votre avis doit contenir entre 2 et 1000 caractères.' }));
+          return;
+        }
+        const review = {
+          id: rand(),
+          vendorId: targetCid,
+          authorId: author.id || '',
+          authorName: author.fullName || author.name || author.enseigne || 'Client',
+          authorRole: author.role || 'client',
+          rating: rating,
+          comment: comment,
+          status: 'published',
+          createdAt: new Date().toISOString(),
+          reply: null,
+          repliedAt: null
+        };
+        reviews.push(review);
+        saveReviews();
+        const agg = reviewsAggregate(targetCid);
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, review: publicReview(review), average: agg.average, count: agg.count }));
+      });
+      return;
+    }
+    res.writeHead(405, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: false, error: 'Méthode non autorisée.' }));
+    return;
+  }
+  if (urlPath === '/api/reviews/reply') {
+    if (req.method !== 'POST') {
+      res.writeHead(405, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Méthode non autorisée.' }));
+      return;
+    }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Corps invalide.' })); return; }
+      const author = userFromReq(req);
+      if (!author || !isSeller(author)) {
+        res.writeHead(401, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Réservé aux professionnels.' }));
+        return;
+      }
+      const reviewId = String(body && body.reviewId || '').trim();
+      const reply = String(body && body.reply || '').trim();
+      if (!reviewId || reply.length < 1 || reply.length > 1000) {
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Réponse invalide.' }));
+        return;
+      }
+      const review = reviews.find(function (r) { return r && r.id === reviewId; });
+      if (!review) {
+        res.writeHead(404, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Avis introuvable.' }));
+        return;
+      }
+      const ownerCid = canonicalRoutingId(author.vendorId || author.id);
+      if (canonicalRoutingId(review.vendorId) !== ownerCid) {
+        res.writeHead(403, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Cet avis ne concerne pas votre fiche.' }));
+        return;
+      }
+      review.reply = reply;
+      review.repliedAt = new Date().toISOString();
+      saveReviews();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, review: publicReview(review) }));
+    });
     return;
   }
   if (urlPath === '/prestations') {
@@ -6333,6 +6678,12 @@ function handleHttp(req, res) {
           lat: clientLat != null ? clientLat : (geo ? geo.lat : (doc.profile.lat != null ? doc.profile.lat : null)),
           lng: clientLng != null ? clientLng : (geo ? geo.lng : (doc.profile.lng != null ? doc.profile.lng : null))
         });
+        // Aligne la zone de couverture sur la ville de création pour que la fiche
+        // prestataire reflète le vrai lieu (ex. Abidjan) et non une valeur par défaut.
+        if (doc.decouverte) {
+          doc.decouverte.villes = [city];
+          doc.decouverte.pays = geo && geo.country ? [geo.country] : (doc.decouverte.pays || []);
+        }
         doc.updatedAt = nowIso();
         saveVendorConfig();
       }
@@ -7883,15 +8234,17 @@ function handleHttp(req, res) {
       // plus tard par le client depuis son suivi de commande).
       // Dans les deux cas le règlement est EXCLUSIVEMENT en Mobile Money :
       // aucun mode « espèces » n'existe dans le tunnel.
-      const paymentTiming = String(body.paymentTiming || '').toLowerCase() === 'livraison' ? 'livraison' : 'maintenant';
+      const paymentTimingRaw = String(body.paymentTiming || '').toLowerCase();
+      const paymentTiming = (paymentTimingRaw === 'livraison' || paymentTimingRaw === 'escrow') ? paymentTimingRaw : 'maintenant';
       let op = null;
       let provider = null;
-      if (paymentTiming === 'maintenant') {
+      const demo = paymentModeActive() !== 'live';
+      if (paymentTiming === 'maintenant' || paymentTiming === 'escrow') {
         const opId = String(body.operator || '').toLowerCase();
         op = operatorById(opId);
         if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
         provider = paymentProviderFor(op);
-        if (!provider) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: paymentUnavailableError(op), paymentUnavailable: true })); return; }
+        if (!demo && provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
       }
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
@@ -7954,6 +8307,46 @@ function handleHttp(req, res) {
       if (paymentTiming === 'livraison') {
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo, total: total, subtotal: subtotal, deliveryFee: deliveryFee, discount: discount, status: order.status, paymentTiming: 'livraison' }));
+        return;
+      }
+
+      // Mode démo (aucune passerelle live) : le règlement immédiat est simulé.
+      // La commande est créée puis soldée immédiatement, comme le ferait le
+      // settlement live (décrément du stock, crédit du prestataire, notif).
+      if (demo) {
+        const reference = String(body.reference || ('MGO-' + orderNo + '-' + Date.now()));
+        const txn = recordTransaction({
+          userId: user ? user.id : String(body.userId || ''),
+          userType: user ? user.role : 'client',
+          kind: 'boutique-order',
+          operator: op.id,
+          operatorLabel: op.label,
+          phone: String(body.phone || '').trim(),
+          amount: total,
+          feeAmount: Math.round(total * op.fee),
+          description: 'Commande ' + orderNo + ' - ' + vendorName,
+          reference: reference,
+          meta: {
+            orderId: order.id,
+            orderNo: order.orderNo,
+            vendorId: vendorId,
+            vendorName: vendorName,
+            items: items,
+            total: total,
+            fulfillment: fulfillment,
+            address: order.address
+          },
+          mode: 'demo',
+          status: 'completed',
+          paidAt: nowIso(),
+          providerRef: 'DEMO-' + crypto.randomBytes(4).toString('hex').toUpperCase()
+        });
+        order.transactionId = txn.id;
+        order.updatedAt = nowIso();
+        saveBoutiqueOrders();
+        settleTransaction(txn);
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo, total: total, subtotal: subtotal, deliveryFee: deliveryFee, discount: discount, status: order.status, paymentTiming: paymentTiming, paymentMode: 'demo' }));
         return;
       }
 
@@ -8033,8 +8426,8 @@ function handleHttp(req, res) {
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      // Aucune passerelle réelle : on refuse le règlement, on ne simule rien.
-      if (!provider) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: paymentUnavailableError(op), paymentUnavailable: true })); return; }
+      const demo = paymentModeActive() !== 'live';
+      if (!demo && provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
       const total = Math.round(Number(order.total) || 0);
       const reference = 'MGO-' + order.orderNo + '-REG-' + Date.now();
       const txn = recordTransaction({
@@ -8058,12 +8451,21 @@ function handleHttp(req, res) {
           fulfillment: order.fulfillment,
           address: order.address
         },
-        mode: 'live',
-        status: 'initiated'
+        mode: demo ? 'demo' : 'live',
+        status: demo ? 'completed' : 'initiated',
+        paidAt: demo ? nowIso() : null,
+        providerRef: demo ? ('DEMO-' + crypto.randomBytes(4).toString('hex').toUpperCase()) : null
       });
       order.transactionId = txn.id;
       order.updatedAt = nowIso();
       saveBoutiqueOrders();
+
+      if (demo) {
+        settleTransaction(txn);
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, orderNo: order.orderNo, total: total, status: 'payee' }));
+        return;
+      }
 
       const returnUrl = String(body.returnUrl || siteBase(req) + '/pages/client-orders.html?mgt_pay=1');
       provider.initiate({
@@ -8092,6 +8494,91 @@ function handleHttp(req, res) {
     return;
   }
 
+  /* -------- Confirmation de réception (libération de l'escrow) --------
+   * Déclenché par le CLIENT depuis son suivi de commande. Libère la somme
+   * séquestrée et crédite le vendeur (net de commission). Idempotent. */
+  if (urlPath === '/api/boutique/order/confirm') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const order = boutiqueOrderForId(body.orderId || body.orderNo);
+      if (!order) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande introuvable.' })); return; }
+      if (order.status === 'payee') { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, alreadyReleased: true, orderNo: order.orderNo, status: 'payee' })); return; }
+      if (order.status !== 'sequestre') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Cette commande n\'est pas en séquestre.' })); return; }
+      const user = userFromReq(req);
+      if (order.clientId && user && user.id !== order.clientId) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande non autorisée.' })); return; }
+      const r = releaseBoutiqueOrder(order, order.transactionId);
+      if (!r.ok) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: r.reason || 'Libération impossible.' })); return; }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, orderNo: order.orderNo, status: 'payee', settlementAmount: order.settlementAmount }));
+    });
+    return;
+  }
+
+  /* -------- Commandes du pro (module « Commandes » du dashboard) --------
+   * Source de vérité : boutiqueOrders côté serveur, filtrée par l'identité du
+   * vendeur/prestataire connecté. Le localStorage client n'est plus qu'un
+   * repli hors-ligne. */
+  if (urlPath === '/api/orders') {
+    if (req.method !== 'GET') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const user = userFromReq(req);
+    if (!isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+    const vid = canonicalRoutingId(user.vendorId || user.id);
+    const orders = boutiqueOrders
+      .filter(function (o) { return o && canonicalRoutingId(o.vendorId) === vid; })
+      .map(function (o) {
+        const items = Array.isArray(o.items) ? o.items : [];
+        const service = items.map(function (it) {
+          return (it.name || 'Article') + (Number(it.qty) > 1 ? ' × ' + Number(it.qty) : '');
+        }).join(' ; ') || 'Produit';
+        return {
+          id: o.id,
+          orderNo: o.orderNo,
+          status: vendorFulfillmentStatus(o),
+          clientName: o.clientName || 'Client',
+          clientPhone: o.clientPhone || '',
+          clientEmail: o.clientEmail || '',
+          clientCity: o.clientCity || '',
+          service: service,
+          amount: fmtAmount(o.total) + ' ' + DEVISE_LABEL,
+          fulfillment: o.fulfillment || 'retrait',
+          address: o.address || '',
+          createdAt: o.createdAt || null,
+          paidAt: o.paidAt || null
+        };
+      });
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, orders: orders }));
+    return;
+  }
+
+  if (urlPath === '/api/orders/status') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const user = userFromReq(req);
+      if (!isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+      const order = boutiqueOrderForId(String(body.id || '').replace(/^#/, ''));
+      if (!order) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande introuvable.' })); return; }
+      if (canonicalRoutingId(order.vendorId) !== canonicalRoutingId(user.vendorId || user.id)) {
+        res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande non autorisée.' })); return;
+      }
+      const status = String(body.status || '').toLowerCase();
+      if (VENDOR_ORDER_STATUSES.indexOf(status) === -1) {
+        res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Statut invalide.' })); return;
+      }
+      order.vendorStatus = status;
+      order.updatedAt = nowIso();
+      if (status === 'annulee' && !order.cancelledAt) order.cancelledAt = nowIso();
+      saveBoutiqueOrders();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, order: { id: order.id, status: vendorFulfillmentStatus(order) } }));
+    });
+    return;
+  }
+
   /* -------- Paiement Wave (checkout redirect, mode live) -------- */
   if (urlPath === '/api/payment/wave/session') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
@@ -8099,7 +8586,7 @@ function handleHttp(req, res) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
       const provider = paymentProviderFor({ id: 'wave' });
-      if (!provider) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: paymentUnavailableError(operatorById('wave')), paymentUnavailable: true })); return; }
+      if (provider.id !== 'wave') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement Wave non disponible (clés ou mode live manquants).' })); return; }
       const user = userFromReq(req);
       const amount = Math.round(Number(body.amount) || 0);
       if (amount <= 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Montant invalide.' })); return; }
@@ -8203,7 +8690,7 @@ function handleHttp(req, res) {
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      if (!provider) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: paymentUnavailableError(op), paymentUnavailable: true })); return; }
+      if (provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
       const user = userFromReq(req);
       const amount = Math.round(Number(body.amount) || 0);
       if (amount <= 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Montant invalide.' })); return; }
@@ -8257,9 +8744,9 @@ function handleHttp(req, res) {
     if (!txn) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Transaction introuvable.' })); return; }
     const op = operatorById(txn.operator);
     const provider = paymentProviderFor(op);
-    // Sans passerelle réelle, on se contente de renvoyer l'état courant : rien
-    // à confirmer, et surtout aucun débit simulé.
-    if (!provider) { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, status: txn.status, completed: txn.status === 'completed', transaction: txn })); return; }
+    // Sans passerelle réelle (mode démo ou clés absentes), on renvoie l'état
+    // courant : rien à confirmer côté opérateur, et aucun débit simulé ici.
+    if (provider.id !== op.id) { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, status: txn.status, completed: txn.status === 'completed', transaction: txn })); return; }
     provider.confirm(txn).then(function (outcome) {
       if (outcome && outcome.success) { saveTransactions(); if (txn.status === 'completed') settleTransaction(txn); }
       res.writeHead(200, JSON_HEADERS);
@@ -9770,7 +10257,7 @@ httpServer.listen(HTTP_PORT, HOST, () => {
   console.log('  Port HTTP     : ' + HTTP_PORT);
   console.log('  DATA_DIR      : ' + DATA_DIR);
   console.log('  Stockage      : ' + (fs.existsSync(DATA_DIR) ? 'OK (' + DATA_DIR + ')' : 'INDISPONIBLE'));
-  console.log('  Paiement      : ' + (paymentModeActive() === 'live' ? 'LIVE (opérateur connecté)' : 'INDISPONIBLE (aucune passerelle — les paiements sont refusés)'));
+  console.log('  Paiement      : ' + (paymentModeActive() === 'live' ? 'LIVE (opérateur connecté)' : 'DÉMO (paiements simulés — aucun débit réel)'));
   console.log('  SMS           : ' + (sms && sms.configured()
     ? (sms.sandbox() ? 'eSMS Africa (bac à sable — livraison simulée)' : 'eSMS Africa (production)')
     : 'non configuré — codes journalisés côté serveur'));

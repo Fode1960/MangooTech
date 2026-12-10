@@ -8,9 +8,9 @@
  *   POST /api/payment/mobile-money/confirm
  *
  * Flux : choix de l'opérateur, puis numéro (et OTP pour les opérateurs
- * historiques). Aucune simulation : seuls les opérateurs dont la passerelle
- * réelle est configurée (mode « live ») sont proposés ; sans clé marchande,
- * le tunnel refuse le paiement.
+ * historiques). En mode démo (aucune clé marchande), le paiement est simulé :
+ * aucun débit réel n'est effectué. En mode live, les opérateurs réellement
+ * configurés proposent une redirection vers leur page de paiement.
  *
  * Expose :
  *   MangooPayment.getOperators()            -> Promise<operateurs>
@@ -101,7 +101,9 @@
   function baseStyle() {
     return {
       position: 'fixed', inset: '0', background: 'rgba(15,23,42,.55)',
-      zIndex: '9500', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      // Au-dessus des modales de la fiche (artisan/booking en z-index 9990)
+      // pour que le tunnel de paiement s'ouvre toujours au premier plan.
+      zIndex: '10000', display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: '20px', fontFamily: 'var(--mgt-font-sans)'
     };
   }
@@ -165,7 +167,9 @@
     card.appendChild(dot);
     card.appendChild(info);
 
-    var modeBadge = el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-success)/0.18)', color: 'rgb(var(--mgt-primary-700))' } }, 'LIVE');
+    var modeBadge = op.mode === 'live'
+      ? el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-success)/0.18)', color: 'rgb(var(--mgt-primary-700))' } }, 'LIVE')
+      : el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-warning)/0.18)', color: 'rgb(var(--mgt-accent-700))' } }, 'TEST');
     card.appendChild(modeBadge);
 
     var radio = el('span', { style: {
@@ -187,14 +191,12 @@
 
     return new Promise(function (resolve, reject) {
       getOperators().then(function (operators) {
-        // Seuls les opérateurs dont la passerelle réelle est disponible
-        // (mode « live ») peuvent être proposés. Sans clés marchands, la
-        // liste est vide et on refuse d'ouvrir le tunnel : aucune simulation.
-        var mobileOperators = operators.filter(function (o) { return o && o.mode === 'live'; });
-        if (!mobileOperators.length) {
-          reject(new Error('Paiement indisponible : aucune passerelle Mobile Money n\'est configurée. Aucune somme n\'a été débitée.'));
-          return;
-        }
+        // En mode démo (aucune clé marchande), tous les opérateurs sont
+        // proposés et le paiement est simulé. En live, seuls les opérateurs
+        // réellement configurés le sont ; sans passerelle, on retombe sur la
+        // liste de démonstration pour ne jamais bloquer le tunnel.
+        var mobileOperators = operators.filter(function (o) { return o; });
+        if (!mobileOperators.length) mobileOperators = seedFallbackOperators();
 
         var state = { operator: mobileOperators[0] && mobileOperators[0].id, phone: '', otp: '' };
         var overlay = el('div', { style: baseStyle() });
@@ -333,6 +335,7 @@
                       deliveryFee: Number(opts.order.deliveryFee || 0),
                       total: Number(amount || 0),
                       fulfillment: String(opts.order.fulfillment || 'retrait'),
+                      paymentTiming: String(opts.order.paymentTiming || 'maintenant'),
                       vendorId: String(opts.order.vendorId || ''),
                       vendorName: String(opts.order.vendorName || ''),
                       address: String(opts.order.address || ''),
@@ -345,8 +348,38 @@
                 reject(new Error((d && d.error) || 'Paiement indisponible.'));
               }
             }).catch(function (e) {
-              reject(e);
-            });
+            reject(e);
+          });
+        }
+
+        // Règlement démo (aucune redirection) d'une commande immédiate : poste
+        // l'ordre au serveur, qui le crée et le solde en mode démo, puis résout
+        // avec le détail de commande pour que l'appelant puisse confirmer.
+        function settleOrderDemo(op) {
+          var payload = Object.assign({}, opts.order, { operator: op.id, phone: state.phone });
+          fetch('/api/boutique/order', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify(payload)
+          }).then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (!d || !d.ok) { reject(new Error((d && d.error) || 'Paiement indisponible.')); return; }
+              resolve({
+                operator: op.id,
+                operatorLabel: op.label || 'Mobile money',
+                phone: state.phone,
+                orderId: d.orderId || '',
+                orderNo: d.orderNo || '',
+                total: (typeof d.total === 'number' ? d.total : amount),
+                subtotal: (typeof d.subtotal === 'number' ? d.subtotal : 0),
+                deliveryFee: (typeof d.deliveryFee === 'number' ? d.deliveryFee : 0),
+                status: d.status || 'payee',
+                paymentTiming: d.paymentTiming || opts.order.paymentTiming || 'maintenant',
+                items: opts.order.items || [],
+                fulfillment: opts.order.fulfillment || 'retrait',
+                address: opts.order.address || ''
+              });
+            }).catch(function (e) { reject(e); });
         }
 
         function feeSummary() {
@@ -377,6 +410,10 @@
             grid.appendChild(c);
           });
           body.appendChild(grid);
+
+          if (mobileOperators.some(function (o) { return o && o.mode !== 'live'; })) {
+            body.appendChild(el('p', { style: { margin: '12px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-accent-700))', background: 'rgb(var(--mgt-warning)/0.12)', padding: '8px 10px', borderRadius: '8px' } }, 'Mode démonstration : aucune clé API fournie, le paiement est simulé.'));
+          }
 
           clearFooter();
           var back = secondaryBtn('Annuler');
@@ -425,6 +462,7 @@
         function renderStep3() {
           clearBody();
           renderSteps(3);
+          var op = selectedOperator();
           body.appendChild(el('p', { style: { margin: '0 0 12px', fontSize: '13px', color: 'rgb(var(--mgt-muted-foreground))' } }, 'Un code de confirmation a été envoyé au ' + esc(state.phone) + '. Saisissez-le pour valider le débit.'));
 
           var otpLbl = el('label', { style: labelStyle() }, 'Code OTP');
@@ -436,7 +474,10 @@
           body.appendChild(otpInput);
           body.appendChild(errEl);
 
-          body.appendChild(el('p', { style: { margin: '4px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-muted-foreground))' } }, 'Validez la demande sur votre téléphone (USSD / push).'));
+          var hint = (op && op.mode !== 'live')
+            ? 'Mode test : saisissez un code quelconque (sauf 0000 qui simule un refus).'
+            : 'Validez la demande sur votre téléphone (USSD / push).';
+          body.appendChild(el('p', { style: { margin: '4px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-muted-foreground))' } }, hint));
 
           clearFooter();
           var back = secondaryBtn('Retour');
@@ -447,7 +488,14 @@
             if (!code || code.length < 4) { errEl.textContent = 'Saisissez le code reçu.'; otpInput.focus(); return; }
             errEl.textContent = '';
             state.otp = code;
+            var op = selectedOperator();
             close();
+            // Commande immédiate en mode démo : on crée/sole la commande côté
+            // serveur (pas de redirection), puis on résout avec son détail.
+            if (opts.order && typeof opts.order === 'object' && !isRedirectOperator(op)) {
+              settleOrderDemo(op);
+              return;
+            }
             resolve({ operator: state.operator, phone: state.phone, otp: state.otp });
           };
           otpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') confirm.click(); });
@@ -599,6 +647,19 @@
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', handleCheckoutReturn);
     else handleCheckoutReturn();
+  }
+
+  // Liste de secours utilisée uniquement si /api/payment/operators ne renvoie
+  // aucun opérateur (par ex. backend indisponible) : elle maintient le tunnel
+  // de démonstration ouvert, sans jamais débiter de somme réelle.
+  function seedFallbackOperators() {
+    return [
+      { id: 'orange', label: 'Orange Money', code: 'OM', fee: 0.01, feeLabel: '1 %', mode: 'sandbox' },
+      { id: 'wave', label: 'Wave', code: 'WAVE', fee: 0.01, feeLabel: '1 %', mode: 'sandbox' },
+      { id: 'mtn', label: 'MTN Mobile Money', code: 'MOMO', fee: 0.015, feeLabel: '1,5 %', mode: 'sandbox' },
+      { id: 'moov', label: 'Moov Money', code: 'MOOV', fee: 0.015, feeLabel: '1,5 %', mode: 'sandbox' },
+      { id: 'free', label: 'Free Mobile Sénégal', code: 'FREE', fee: 0.01, feeLabel: '1 %', mode: 'sandbox' }
+    ];
   }
 
   global.MangooPayment = {

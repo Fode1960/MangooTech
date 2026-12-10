@@ -392,7 +392,7 @@ html.dark {
         </a>
         <a href="./dashboard-hors-ligne.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors">
           <i data-lucide="wifi-off" class="w-4.5 h-4.5"></i>
-          Hors-ligne
+          Mode faible connexion
         </a>
         <a href="./dashboard-rapports.html" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-white/70 hover:bg-white/10 hover:text-white text-sm font-medium transition-colors">
           <i data-lucide="file-text" class="w-4.5 h-4.5"></i>
@@ -1335,18 +1335,26 @@ html.dark {
       function setBroadcastMicMuted(muted) {
         if (localStream) localStream.getAudioTracks().forEach(function (t) { t.enabled = !muted; });
       }
+      function flagHtml(cc) {
+        cc = String(cc || '').trim().toUpperCase();
+        if (cc.length !== 2) return '';
+        return '<img src="https://flagcdn.com/w40/' + cc.toLowerCase() + '.png" alt="' + cc + '" width="20" height="15" style="width:20px;height:15px;object-fit:cover;border-radius:2px;vertical-align:-2px;box-shadow:0 0 0 1px rgba(0,0,0,.15);margin-right:6px;" onerror="this.remove()">';
+      }
       function handleCallRing(msg) {
         if (callState !== 'idle') { send({ type: 'call-reject', callId: msg.callId }); return; }
         callId = msg.callId;
         callState = 'ringing';
         callOfferSdp = msg.sdp;
         var name = msg.fromName || 'Client';
-        document.getElementById('call-caller').textContent = name;
+        var country = msg.country || '';
+        var callerEl = document.getElementById('call-caller');
+        callerEl.textContent = name;
+        callerEl.insertAdjacentHTML('afterbegin', flagHtml(msg.countryCode));
         document.getElementById('call-avatar').textContent = name.charAt(0).toUpperCase();
-        document.getElementById('call-status').textContent = 'vous appelle · négociation privée';
+        document.getElementById('call-status').textContent = 'vous appelle · négociation privée' + (country ? ' · ' + country : '');
         showCallOverlay('ringing');
         startIncomingRing();
-        toast('Appel entrant de ' + name);
+        toast('Appel entrant de ' + name + (country ? ' · ' + country : ''));
       }
       function acceptCall() {
         if (callState !== 'ringing') return;

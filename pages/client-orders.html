@@ -1170,18 +1170,23 @@ html.dark {
   }
 
   function rowHtml(o) {
-    var s = statusMeta(o.status);
+    var escrowActive = o.paymentTiming === 'escrow' && o.status === 'en-cours';
+    var s = escrowActive
+      ? { cls: 'badge-en-cours', dot: 'badge-dot-en-cours', text: 'Séquestre' }
+      : statusMeta(o.status);
     var id = esc(o.id);
     var initials = esc(o.initials || initialsOf(o.provider));
     var provider = esc(o.provider || '—');
     var service = esc(o.service || 'Commande');
     var date = esc(o.date || '');
     var time = esc(o.time || '');
-    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : 'En attente');
+    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : (escrowActive ? 'Payée — remise au vendeur à la réception' : 'En attente'));
     var search = esc((provider + ' ' + service + ' ' + id).toLowerCase());
     var actions = '<div class="flex items-center gap-2">' +
       '<button class="action-btn" onclick="window.MangooOrders.openDrawer(\'' + id + '\')"><i data-lucide="eye" style="width:13px;height:13px"></i>Detail</button>';
-    if (o.status === 'en-cours') {
+    if (escrowActive) {
+      actions += '<button class="action-btn" style="color:rgb(var(--mgt-success));border-color:rgb(var(--mgt-success))" onclick="window.MangooOrders.confirmReception(\'' + id + '\')"><i data-lucide="check-circle-2" style="width:13px;height:13px"></i>J\'ai reçu</button>';
+    } else if (o.status === 'en-cours') {
       actions += '<button class="action-btn js-cancel-btn" style="color:rgb(var(--mgt-error));border-color:rgb(var(--mgt-error))" onclick="window.MangooOrders.cancel(\'' + id + '\')"><i data-lucide="x" style="width:13px;height:13px"></i>Annuler</button>';
     }
     actions += '</div>';
@@ -1318,6 +1323,34 @@ html.dark {
       }
       showToast('Commande #' + orderId + ' annulée');
       render();
+    },
+    // Libère la somme séquestrée (escrow) : le client confirme avoir reçu la
+    // commande, le serveur solde la commande et crédite le vendeur net de
+    // commission. Idempotent côté serveur.
+    confirmReception: function (orderId) {
+      var o = myOrders().find(function (x) { return x.id === orderId; });
+      if (!o) return;
+      var token = '';
+      try { token = localStorage.getItem('mgt_token') || ''; } catch (e) {}
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      fetch('/api/boutique/order/confirm', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ orderNo: o.id, orderId: o.orderId || '' })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok) {
+          if (window.MangooClient && typeof window.MangooClient.updateOrderStatus === 'function') {
+            window.MangooClient.updateOrderStatus(orderId, 'livree');
+          }
+          showToast('Commande #' + orderId + ' confirmée. Le vendeur est payé.');
+          render();
+        } else {
+          showToast((d && d.error) || 'Confirmation impossible pour le moment.');
+        }
+      }).catch(function () {
+        showToast('Réseau indisponible : impossible de confirmer la réception.');
+      });
     }
   };
 

@@ -21,7 +21,7 @@ self.addEventListener('install', function () {
 // purge des anciens caches (dont « mgt-push-state » qui mémorisait un landing de
 // notification). Cela garantit qu'aucun vieux routage — ex. renvoyer un
 // professionnel vers la page client chat.html — n'est rejoué après coup.
-var SW_VERSION = 'mgt-sw-2026-09-10-2';
+var SW_VERSION = 'mgt-sw-2026-12-10-3';
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(
@@ -198,6 +198,7 @@ self.addEventListener('notificationclick', function (event) {
   } catch (e) {
     target = '/';
   }
+  target = resolveUrl(target);
 
   // Déduplication : au premier clic on ferme TOUTES les notifications actives
   // (message, appel, live…) — pas seulement celles du même `tag` — afin qu'une
@@ -207,10 +208,24 @@ self.addEventListener('notificationclick', function (event) {
     clearAppBadge().then(function () { return closeAllNotifications(); }).then(function () {
       return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     }).then(function (clientList) {
+      function pathOf(u) {
+        try { return new URL(u, self.location.origin).pathname; }
+        catch (e) { return String(u || '').split('?')[0]; }
+      }
+      var targetPath = pathOf(target);
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
-        if (client.url === target || (client.url && client.url.indexOf(target) === 0)) {
-          return client.focus().then(function () { return clearLastLanding(); });
+        var cur = client.url || '';
+        // Réutilise une fenêtre déjà ouverte sur la MÊME page (chemin identique),
+        // ex. la console support ou la messagerie. On la NAVIGUE vers l'URL cible
+        // (avec ses paramètres ?kind=call&from=… / ?kind=message&…) pour que la
+        // page applique l'atterrissage — bouton « Rappeler », conversation ouverte,
+        // etc. — au lieu de rester sur l'ancienne URL sans ces paramètres.
+        if (pathOf(cur) === targetPath) {
+          var nav = (cur === target)
+            ? Promise.resolve()
+            : client.navigate(target).catch(function () { /* la navigation peut échouer ; on focus quand même */ });
+          return nav.then(function () { return client.focus(); }).then(function () { return clearLastLanding(); });
         }
       }
       return self.clients.openWindow(target).then(function () { return clearLastLanding(); });

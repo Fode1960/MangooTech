@@ -1190,10 +1190,39 @@ html.dark {
         if (!file) return;
         if (file.size > 1500000) { showMessage('register', 'Image trop lourde (max 1,5 Mo).', true); return; }
         var reader = new FileReader();
+        reader.onerror = function () { showMessage('register', 'Impossible de lire ce fichier.', true); };
         reader.onload = function (ev) {
-          logoDataUrl = ev.target.result;
-          var prev = document.getElementById('logo-preview');
-          prev.innerHTML = '<img src="' + logoDataUrl + '" style="width:100%;height:100%;object-fit:cover;">';
+          var raw = ev.target.result;
+          var setLogo = function (dataUrl) {
+            logoDataUrl = dataUrl;
+            var prev = document.getElementById('logo-preview');
+            prev.innerHTML = '<img src="' + dataUrl + '" style="width:100%;height:100%;object-fit:contain;">';
+          };
+          // Les SVG sont conservés tels quels.
+          if (file.type === 'image/svg+xml') { setLogo(raw); return; }
+          var img = new Image();
+          img.onerror = function () { showMessage('register', 'Format d\'image non reconnu.', true); };
+          img.onload = function () {
+            try {
+              // Normalise le logo (512 px max, JPEG 0.85) : netteté homogène et
+              // poids maîtrisé, sans recadrage.
+              var maxSide = 512;
+              var w = img.naturalWidth || img.width;
+              var h = img.naturalHeight || img.height;
+              if (!w || !h) { setLogo(raw); return; }
+              var scale = Math.min(1, maxSide / Math.max(w, h));
+              var cw = Math.max(1, Math.round(w * scale));
+              var ch = Math.max(1, Math.round(h * scale));
+              var canvas = document.createElement('canvas');
+              canvas.width = cw; canvas.height = ch;
+              var ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cw, ch);
+              ctx.drawImage(img, 0, 0, cw, ch);
+              setLogo(canvas.toDataURL('image/jpeg', 0.85));
+            } catch (err) { setLogo(raw); }
+          };
+          img.src = raw;
         };
         reader.readAsDataURL(file);
       });

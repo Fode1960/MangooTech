@@ -445,7 +445,7 @@ html.dark {
       <a href="./auth.html" data-nav-auth data-dom-id="nav-connexion" id="nav-connexion" class="inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground)); border-radius: var(--mgt-radius-md); font-family: var(--mgt-font-sans);">Connexion</a>
     </nav>
     <!-- Mobile menu toggle -->
-    <button id="mobile-menu-toggle" class="block md:hidden p-2 rounded-md" style="color: rgb(var(--mgt-primary-foreground));" aria-label="Menu">
+    <button id="mobile-menu-toggle" class="block md:hidden p-2.5 rounded-md" style="color: rgb(var(--mgt-primary-foreground)); min-width: 44px; min-height: 44px;" aria-label="Menu">
       <i data-lucide="menu" class="h-6 w-6"></i>
     </button>
   </div>
@@ -461,7 +461,8 @@ html.dark {
       <div class="flex flex-col items-start gap-6 md:w-1/2">
         <span class="inline-block rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide uppercase" style="background-color: rgb(var(--mgt-accent-50)); color: rgb(var(--mgt-accent-600)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">Lancement 2026</span>
         <h1 class="h-display" style="color: rgb(var(--mgt-primary-foreground));">MangooTech</h1>
-        <p class="body-l max-w-lg" style="color: rgb(var(--mgt-primary-100));">Le commerce local réinventé. Connectez-vous aux meilleurs prestataires et boutiques africains grâce à une carte interactive, du live shopping et un chat en temps réel.</p>
+        <p class="body-l font-semibold max-w-lg" style="color: rgb(var(--mgt-primary-foreground)); font-size: 22px; line-height: 1.35;">Le réseau commercial local des professionnels africains.</p>
+        <p class="body-l max-w-lg" style="color: rgb(var(--mgt-primary-100));">Boutique ou prestataire de services, Mangoo vous aide à être trouvé, à présenter votre activité, à vendre, encaisser et fidéliser vos clients — le tout au même endroit.</p>
         <div class="flex flex-wrap gap-4 pt-2">
           <a href="./auth.html?intent=register" data-dom-id="cta-prestataire" id="cta-prestataire" class="inline-flex items-center gap-2 rounded-md px-6 py-3.5 text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground)); border-radius: var(--mgt-radius-md); font-family: var(--mgt-font-sans); box-shadow: 0 4px 14px rgba(232,97,12,.35);">
             Devenir prestataire ou vendeur
@@ -572,8 +573,8 @@ html.dark {
       <!-- Section Header -->
       <div class="mb-14 text-center">
         <span class="inline-block rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide uppercase mb-4" style="background-color: rgb(var(--mgt-primary-50)); color: rgb(var(--mgt-primary-700)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">Fonctionnalités</span>
-        <h2 class="h2" style="color: rgb(var(--mgt-foreground));">Tout ce dont vous avez besoin pour réussir</h2>
-        <p class="body-l max-w-2xl mx-auto mt-3" style="color: rgb(var(--mgt-muted-foreground));">Une plateforme complète qui transforme le commerce local africain grâce à la technologie.</p>
+        <h2 class="h2" style="color: rgb(var(--mgt-foreground));">Le commerce local réinventé.</h2>
+        <p class="body-l max-w-2xl mx-auto mt-3" style="color: rgb(var(--mgt-muted-foreground));">Découvrez les professionnels et boutiques autour de vous, échangez directement avec eux, présentez vos produits ou services, vendez et payez simplement.</p>
       </div>
       <!-- Feature Cards Grid 2x2 -->
       <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -850,25 +851,41 @@ html.dark {
     </div>
   </section>
 
-  <!-- ===== STATS SECTION ===== -->
+  <!-- ===== CONFIANCE SECTION ===== -->
   <section class="py-16" style="background-color: rgb(var(--mgt-muted));">
     <div class="mx-auto max-w-[1200px] px-6">
-      <div class="grid grid-cols-1 gap-8 text-center md:grid-cols-4">
+      <div class="mb-10 text-center">
+        <h2 class="h2" style="color: rgb(var(--mgt-foreground));">Une plateforme de confiance</h2>
+        <p class="body-l max-w-2xl mx-auto mt-3" style="color: rgb(var(--mgt-muted-foreground));">Des garanties concrètes et vérifiables pour lancer votre activité sereinement.</p>
+      </div>
+      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-lg p-6" style="background-color: rgb(var(--mgt-card)); border-radius: var(--mgt-radius-md); box-shadow: var(--mgt-shadow-sm);">
-          <p class="tabular-nums h-display mb-2" style="color: rgb(var(--mgt-primary));">500+</p>
-          <p class="body font-medium" style="color: rgb(var(--mgt-muted-foreground));">Marchands actifs</p>
+          <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-md" style="background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-md);">
+            <i data-lucide="shield-check" class="h-5 w-5" style="color: rgb(var(--mgt-primary));"></i>
+          </div>
+          <p class="font-semibold mb-1" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">Paiement sécurisé</p>
+          <p class="caption" style="color: rgb(var(--mgt-muted-foreground));">Mobile Money, carte bancaire ou virement, sans frais cachés.</p>
         </div>
         <div class="rounded-lg p-6" style="background-color: rgb(var(--mgt-card)); border-radius: var(--mgt-radius-md); box-shadow: var(--mgt-shadow-sm);">
-          <p class="tabular-nums h-display mb-2" style="color: rgb(var(--mgt-accent));">15 000+</p>
-          <p class="body font-medium" style="color: rgb(var(--mgt-muted-foreground));">Clients satisfaits</p>
+          <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-md" style="background-color: rgb(var(--mgt-accent-50)); border-radius: var(--mgt-radius-md);">
+            <i data-lucide="unlock" class="h-5 w-5" style="color: rgb(var(--mgt-accent));"></i>
+          </div>
+          <p class="font-semibold mb-1" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">Sans engagement</p>
+          <p class="caption" style="color: rgb(var(--mgt-muted-foreground));">Commencez gratuitement, changez ou résiliez à tout moment.</p>
         </div>
         <div class="rounded-lg p-6" style="background-color: rgb(var(--mgt-card)); border-radius: var(--mgt-radius-md); box-shadow: var(--mgt-shadow-sm);">
-          <p class="tabular-nums h-display mb-2" style="color: rgb(var(--mgt-primary));">120+</p>
-          <p class="body font-medium" style="color: rgb(var(--mgt-muted-foreground));">Villes couvertes</p>
+          <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-md" style="background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-md);">
+            <i data-lucide="map-pin" class="h-5 w-5" style="color: rgb(var(--mgt-primary));"></i>
+          </div>
+          <p class="font-semibold mb-1" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">Premier pilote à Dakar</p>
+          <p class="caption" style="color: rgb(var(--mgt-muted-foreground));">Déploiement accompagné au Sénégal avant l'expansion régionale.</p>
         </div>
         <div class="rounded-lg p-6" style="background-color: rgb(var(--mgt-card)); border-radius: var(--mgt-radius-md); box-shadow: var(--mgt-shadow-sm);">
-          <p class="tabular-nums h-display mb-2" style="color: rgb(var(--mgt-accent));">98%</p>
-          <p class="body font-medium" style="color: rgb(var(--mgt-muted-foreground));">Satisfaction client</p>
+          <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-md" style="background-color: rgb(var(--mgt-accent-50)); border-radius: var(--mgt-radius-md);">
+            <i data-lucide="percent" class="h-5 w-5" style="color: rgb(var(--mgt-accent));"></i>
+          </div>
+          <p class="font-semibold mb-1" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">Commission transparente</p>
+          <p class="caption" style="color: rgb(var(--mgt-muted-foreground));">2 à 8 % dégressif selon votre pack, vous savez ce que vous gardez.</p>
         </div>
       </div>
     </div>
@@ -887,18 +904,10 @@ html.dark {
         </div>
         <p class="caption mb-4" style="color: rgb(var(--mgt-muted-foreground));">Plateforme e-commerce africaine connectant marchands locaux et clients via carte interactive, live shopping et chat temps réel.</p>
         <div class="flex gap-3">
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Facebook">
-            <i data-lucide="facebook" class="h-4 w-4"></i>
-          </a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Twitter / X">
-            <i data-lucide="twitter" class="h-4 w-4"></i>
-          </a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Instagram">
-            <i data-lucide="instagram" class="h-4 w-4"></i>
-          </a>
-          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="LinkedIn">
-            <i data-lucide="linkedin" class="h-4 w-4"></i>
-          </a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Facebook"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Twitter / X"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="Instagram"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0 1.802c-3.15 0-3.522.012-4.764.069-2.667.122-3.63 1.104-3.752 3.752-.057 1.242-.069 1.614-.069 4.764 0 3.15.012 3.522.069 4.764.122 2.648 1.086 3.63 3.752 3.752 1.242.057 1.614.069 4.764.069 3.15 0 3.522-.012 4.764-.069 2.663-.122 3.63-1.101 3.752-3.752.057-1.242.069-1.614.069-4.764 0-3.15-.012-3.522-.069-4.764-.122-2.648-1.089-3.63-3.752-3.752-1.242-.057-1.614-.069-4.764-.069zm0 3.06a5.041 5.041 0 110 10.082 5.041 5.041 0 010-10.082zm0 8.32a3.279 3.279 0 100-6.558 3.279 3.279 0 000 6.558zm6.425-8.528a1.178 1.178 0 11-2.356 0 1.178 1.178 0 012.356 0z"/></svg></a>
+          <a href="#" class="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:opacity-80" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md); color: rgb(var(--mgt-muted-foreground));" aria-label="LinkedIn"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.225 0z"/></svg></a>
         </div>
       </div>
       <!-- Plateforme Links -->
@@ -993,6 +1002,9 @@ html.dark {
   .form-actions { flex-direction: column !important; }
   .desktop-only { display: none !important; }
   .map-container { height: 300px !important; }
+  /* Cibles tactiles : liens de pied de page et icônes sociales */
+  footer a.caption, footer ul a { display: flex !important; align-items: center; min-height: 44px; }
+  footer .flex.gap-3 a { width: 44px !important; height: 44px !important; }
 }
 @media (min-width: 769px) {
   .mobile-menu-btn { display: none !important; }

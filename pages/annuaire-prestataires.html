@@ -393,6 +393,14 @@ html.dark {
     <script src="../assets/mangoo-vendor.js"></script>
     <script src="../assets/mangoo-connect-plus.js"></script>
     <script src="../assets/mangoo-dashboard-shell.js"></script>
+    <style id="mgt-annuaire-touch">
+    @media (max-width: 768px) {
+      #annuaire-search { min-height: 44px; }
+      #btn-notifications { min-width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+      #btn-account { min-height: 44px; }
+      #annuaire-grid [data-action] { min-height: 44px; }
+    }
+    </style>
     <script>
 (function () {
   // Annuaire des professionnels — prototype. Les boutons « Contacter »,
@@ -456,10 +464,14 @@ html.dark {
             badgeKind: b ? b.badgeKind : null
           };
         });
+        try { localStorage.setItem('mgt_annuaire_last_state_v1', JSON.stringify(PROVIDERS)); } catch (e) {}
         PROVIDERS_READY = true;
       })
       .catch(function () {
-        PROVIDERS = [];
+        try {
+          var cached = JSON.parse(localStorage.getItem('mgt_annuaire_last_state_v1') || 'null');
+          PROVIDERS = Array.isArray(cached) ? cached : [];
+        } catch (e) { PROVIDERS = []; }
         PROVIDERS_READY = true;
       });
   }

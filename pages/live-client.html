@@ -950,15 +950,23 @@ html.dark {
         .catch(function () { setCallOverlay('idle'); toast('Accès au micro refusé'); });
     }
 
+    function flagHtml(cc) {
+      cc = String(cc || '').trim().toUpperCase();
+      if (cc.length !== 2) return '';
+      return '<img src="https://flagcdn.com/w40/' + cc.toLowerCase() + '.png" alt="' + cc + '" width="20" height="15" style="width:20px;height:15px;object-fit:cover;border-radius:2px;vertical-align:-2px;box-shadow:0 0 0 1px rgba(0,0,0,.15);margin-right:6px;" onerror="this.remove()">';
+    }
     function handleCallRing(msg) {
       if (callState !== 'idle') { send({ type: 'call-reject', callId: msg.callId }); return; }
       callId = msg.callId;
       callState = 'ringing';
       incomingCallSdp = msg.sdp;
       var name = msg.fromName || 'DAN Boutique';
+      var country = msg.country || '';
       $('call-avatar').textContent = name.charAt(0).toUpperCase();
-      $('call-peer-name').textContent = name;
-      setCallOverlay('ringing', 'vous appelle · négociation privée');
+      var peerEl = $('call-peer-name');
+      peerEl.textContent = name;
+      peerEl.insertAdjacentHTML('afterbegin', flagHtml(msg.countryCode));
+      setCallOverlay('ringing', 'vous appelle · négociation privée' + (country ? ' · ' + country : ''));
       startIncomingRing();
     }
 

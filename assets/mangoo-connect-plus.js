@@ -53,76 +53,66 @@
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
+  function flagEmoji(cc) {
+    if (!cc || cc.length !== 2) return '';
+    var A = 'A'.charCodeAt(0);
+    var RI = 127462; // U+1F1E6 = indicateur régional lettre A
+    var c0 = cc.charCodeAt(0);
+    var c1 = cc.charCodeAt(1);
+    if (c0 < A || c0 > A + 25 || c1 < A || c1 > A + 25) return '';
+    try {
+      return String.fromCodePoint(RI + (c0 - A), RI + (c1 - A));
+    } catch (e) { return ''; }
+  }
+  // Drapeau sous forme d'IMAGE (et non d'emoji) : Windows n'affiche pas les
+  // emoji-drapeaux (paires d'indicateurs régionaux) dans Chrome/Edge. Une image
+  // garantit un rendu identique PC et mobile. `onerror` retire l'image si le CDN
+  // est indisponible, laissant le nom du pays lisible.
+  function flagHtml(cc) {
+    cc = String(cc || '').trim().toUpperCase();
+    if (cc.length !== 2) return '';
+    return '<img src="https://flagcdn.com/w40/' + cc.toLowerCase() + '.png" alt="' + cc + '" width="20" height="15" style="width:20px;height:15px;object-fit:cover;border-radius:2px;vertical-align:-2px;box-shadow:0 0 0 1px rgba(0,0,0,.15);" onerror="this.remove()">';
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
   function detectCountry() {
-    // Table exhaustive des fuseaux IANA africains + océan Indien (la détection par
-    // fuseau est le signal client le plus fiable). Elle couvre désormais TOUS les
-    // pays : Lagos/Accra/Nairobi/Johannesburg/etc. manquaient auparavant.
     var tzMap = {
-      'Africa/Abidjan': "Côte d'Ivoire", 'Africa/Accra': 'Ghana', 'Africa/Addis_Ababa': 'Éthiopie',
-      'Africa/Algiers': 'Algérie', 'Africa/Asmara': 'Érythrée', 'Africa/Bamako': 'Mali',
-      'Africa/Bangui': 'Centrafrique', 'Africa/Banjul': 'Gambie', 'Africa/Bissau': 'Guinée-Bissau',
-      'Africa/Blantyre': 'Malawi', 'Africa/Brazzaville': 'Congo', 'Africa/Bujumbura': 'Burundi',
-      'Africa/Cairo': 'Égypte', 'Africa/Casablanca': 'Maroc', 'Africa/Ceuta': 'Espagne',
-      'Africa/Conakry': 'Guinée', 'Africa/Dakar': 'Sénégal', 'Africa/Dar_es_Salaam': 'Tanzanie',
-      'Africa/Djibouti': 'Djibouti', 'Africa/Douala': 'Cameroun', 'Africa/El_Aaiun': 'Sahara occidental',
-      'Africa/Freetown': 'Sierra Leone', 'Africa/Gaborone': 'Botswana', 'Africa/Harare': 'Zimbabwe',
-      'Africa/Johannesburg': 'Afrique du Sud', 'Africa/Juba': 'Soudan du Sud', 'Africa/Kampala': 'Ouganda',
-      'Africa/Khartoum': 'Soudan', 'Africa/Kigali': 'Rwanda', 'Africa/Kinshasa': 'RD Congo',
-      'Africa/Lagos': 'Nigeria', 'Africa/Libreville': 'Gabon', 'Africa/Lome': 'Togo',
-      'Africa/Luanda': 'Angola', 'Africa/Lubumbashi': 'RD Congo', 'Africa/Lusaka': 'Zambie',
-      'Africa/Malabo': 'Guinée équatoriale', 'Africa/Maputo': 'Mozambique', 'Africa/Maseru': 'Lesotho',
-      'Africa/Mbabane': 'Eswatini', 'Africa/Mogadishu': 'Somalie', 'Africa/Monrovia': 'Liberia',
-      'Africa/Nairobi': 'Kenya', 'Africa/Ndjamena': 'Tchad', 'Africa/Niamey': 'Niger',
-      'Africa/Nouakchott': 'Mauritanie', 'Africa/Ouagadougou': 'Burkina Faso', 'Africa/Porto-Novo': 'Bénin',
-      'Africa/Sao_Tome': 'São Tomé-et-Principe', 'Africa/Tripoli': 'Libye', 'Africa/Tunis': 'Tunisie',
-      'Africa/Windhoek': 'Namibie',
-      'Indian/Antananarivo': 'Madagascar', 'Indian/Comoro': 'Comores', 'Indian/Mahe': 'Seychelles',
-      'Indian/Mauritius': 'Maurice', 'Indian/Mayotte': 'Mayotte', 'Indian/Reunion': 'La Réunion',
+      'Africa/Dakar': 'Sénégal', 'Africa/Abidjan': "Côte d'Ivoire", 'Africa/Douala': 'Cameroun',
+      'Africa/Libreville': 'Gabon', 'Africa/Brazzaville': 'Congo', 'Africa/Kinshasa': 'RD Congo',
+      'Africa/Bamako': 'Mali', 'Africa/Ouagadougou': 'Burkina Faso', 'Africa/Niamey': 'Niger',
+      'Africa/Nouakchott': 'Mauritanie', 'Africa/Conakry': 'Guinée', 'Africa/Lome': 'Togo',
+      'Africa/Porto-Novo': 'Bénin', 'Africa/Bangui': 'Centrafrique', 'Africa/Ndjamena': 'Tchad',
+      'Africa/Algiers': 'Algérie', 'Africa/Cairo': 'Égypte', 'Africa/Tripoli': 'Libye',
+      'Africa/Casablanca': 'Maroc', 'Africa/Tunis': 'Tunisie',
       'Europe/Paris': 'France', 'Europe/Brussels': 'Belgique', 'Europe/Luxembourg': 'Luxembourg',
       'Europe/Monaco': 'Monaco', 'Europe/Madrid': 'Espagne', 'Atlantic/Canary': 'Espagne',
-      'Europe/London': 'Royaume-Uni', 'Europe/Lisbon': 'Portugal', 'Europe/Zurich': 'Suisse',
-      'Europe/Rome': 'Italie', 'Europe/Berlin': 'Allemagne',
-      'America/Montreal': 'Canada', 'America/Toronto': 'Canada', 'America/Guadeloupe': 'Guadeloupe',
-      'America/Martinique': 'Martinique', 'America/Cayenne': 'Guyane', 'America/New_York': 'États-Unis',
-      'America/Los_Angeles': 'États-Unis'
+      'America/Montreal': 'Canada', 'America/Guadeloupe': 'Guadeloupe', 'America/Martinique': 'Martinique',
+      'America/Cayenne': 'Guyane', 'Indian/Reunion': 'La Réunion', 'Indian/Mauritius': 'Maurice',
+      'Indian/Comoro': 'Comores', 'Indian/Antananarivo': 'Madagascar'
     };
     var regionMap = {
-      'AO': 'Angola', 'BF': 'Burkina Faso', 'BI': 'Burundi', 'BJ': 'Bénin', 'BW': 'Botswana',
-      'CD': 'RD Congo', 'CF': 'Centrafrique', 'CG': 'Congo', 'CI': "Côte d'Ivoire", 'CM': 'Cameroun',
-      'CV': 'Cap-Vert', 'DJ': 'Djibouti', 'DZ': 'Algérie', 'EG': 'Égypte', 'EH': 'Sahara occidental',
-      'ER': 'Érythrée', 'ET': 'Éthiopie', 'GA': 'Gabon', 'GH': 'Ghana', 'GM': 'Gambie',
-      'GN': 'Guinée', 'GQ': 'Guinée équatoriale', 'GW': 'Guinée-Bissau', 'KE': 'Kenya', 'KM': 'Comores',
-      'LR': 'Liberia', 'LS': 'Lesotho', 'LY': 'Libye', 'MA': 'Maroc', 'MG': 'Madagascar',
-      'ML': 'Mali', 'MR': 'Mauritanie', 'MU': 'Maurice', 'MW': 'Malawi', 'MZ': 'Mozambique',
-      'NA': 'Namibie', 'NE': 'Niger', 'NG': 'Nigeria', 'RW': 'Rwanda', 'SC': 'Seychelles',
-      'SD': 'Soudan', 'SL': 'Sierra Leone', 'SN': 'Sénégal', 'SO': 'Somalie', 'SS': 'Soudan du Sud',
-      'ST': 'São Tomé-et-Principe', 'SZ': 'Eswatini', 'TD': 'Tchad', 'TG': 'Togo', 'TN': 'Tunisie',
-      'TZ': 'Tanzanie', 'UG': 'Ouganda', 'ZA': 'Afrique du Sud', 'ZM': 'Zambie', 'ZW': 'Zimbabwe',
+      'SN': 'Sénégal', 'CI': "Côte d'Ivoire", 'CM': 'Cameroun', 'GA': 'Gabon', 'CG': 'Congo',
+      'CD': 'RD Congo', 'ML': 'Mali', 'BF': 'Burkina Faso', 'NE': 'Niger', 'MR': 'Mauritanie',
+      'GN': 'Guinée', 'TG': 'Togo', 'BJ': 'Bénin', 'CF': 'Centrafrique', 'TD': 'Tchad',
+      'DZ': 'Algérie', 'EG': 'Égypte', 'LY': 'Libye', 'MA': 'Maroc', 'TN': 'Tunisie',
       'FR': 'France', 'BE': 'Belgique', 'LU': 'Luxembourg', 'MC': 'Monaco', 'ES': 'Espagne',
       'CA': 'Canada', 'GP': 'Guadeloupe', 'MQ': 'Martinique', 'GF': 'Guyane', 'RE': 'La Réunion',
-      'YT': 'Mayotte', 'US': 'États-Unis', 'GB': 'Royaume-Uni', 'PT': 'Portugal', 'CH': 'Suisse',
-      'IT': 'Italie', 'DE': 'Allemagne'
+      'MU': 'Maurice', 'KM': 'Comores', 'MG': 'Madagascar', 'US': 'États-Unis', 'GB': 'Royaume-Uni',
+      'PT': 'Portugal', 'CH': 'Suisse', 'IT': 'Italie', 'DE': 'Allemagne'
     };
     var codeMap = {
-      'Angola': 'AO', 'Burkina Faso': 'BF', 'Burundi': 'BI', 'Bénin': 'BJ', 'Botswana': 'BW',
-      'RD Congo': 'CD', 'Centrafrique': 'CF', 'Congo': 'CG', "Côte d'Ivoire": 'CI', 'Cameroun': 'CM',
-      'Cap-Vert': 'CV', 'Djibouti': 'DJ', 'Algérie': 'DZ', 'Égypte': 'EG', 'Sahara occidental': 'EH',
-      'Érythrée': 'ER', 'Éthiopie': 'ET', 'Gabon': 'GA', 'Ghana': 'GH', 'Gambie': 'GM',
-      'Guinée': 'GN', 'Guinée équatoriale': 'GQ', 'Guinée-Bissau': 'GW', 'Kenya': 'KE', 'Comores': 'KM',
-      'Liberia': 'LR', 'Lesotho': 'LS', 'Libye': 'LY', 'Maroc': 'MA', 'Madagascar': 'MG',
-      'Mali': 'ML', 'Mauritanie': 'MR', 'Maurice': 'MU', 'Malawi': 'MW', 'Mozambique': 'MZ',
-      'Namibie': 'NA', 'Niger': 'NE', 'Nigeria': 'NG', 'Rwanda': 'RW', 'Seychelles': 'SC',
-      'Soudan': 'SD', 'Sierra Leone': 'SL', 'Sénégal': 'SN', 'Somalie': 'SO', 'Soudan du Sud': 'SS',
-      'São Tomé-et-Principe': 'ST', 'Eswatini': 'SZ', 'Tchad': 'TD', 'Togo': 'TG', 'Tunisie': 'TN',
-      'Tanzanie': 'TZ', 'Ouganda': 'UG', 'Afrique du Sud': 'ZA', 'Zambie': 'ZM', 'Zimbabwe': 'ZW',
+      'Sénégal': 'SN', "Côte d'Ivoire": 'CI', 'Cameroun': 'CM', 'Gabon': 'GA', 'Congo': 'CG',
+      'RD Congo': 'CD', 'Mali': 'ML', 'Burkina Faso': 'BF', 'Niger': 'NE', 'Mauritanie': 'MR',
+      'Guinée': 'GN', 'Togo': 'TG', 'Bénin': 'BJ', 'Centrafrique': 'CF', 'Tchad': 'TD',
+      'Algérie': 'DZ', 'Égypte': 'EG', 'Libye': 'LY', 'Maroc': 'MA', 'Tunisie': 'TN',
       'France': 'FR', 'Belgique': 'BE', 'Luxembourg': 'LU', 'Monaco': 'MC', 'Espagne': 'ES',
       'Canada': 'CA', 'Guadeloupe': 'GP', 'Martinique': 'MQ', 'Guyane': 'GF', 'La Réunion': 'RE',
-      'Mayotte': 'YT', 'États-Unis': 'US', 'Royaume-Uni': 'GB', 'Portugal': 'PT', 'Suisse': 'CH',
-      'Italie': 'IT', 'Allemagne': 'DE'
+      'Maurice': 'MU', 'Comores': 'KM', 'Madagascar': 'MG', 'États-Unis': 'US', 'Royaume-Uni': 'GB',
+      'Portugal': 'PT', 'Suisse': 'CH', 'Italie': 'IT', 'Allemagne': 'DE'
     };
-    // Extrait le code RÉGION (pays) d'un tag BCP-47 (ex. "fr-SN" → "SN"), jamais
-    // le code langue ("fr" seul n'a pas de région). Corrige l'ancien bug qui lisait
-    // "fr" au lieu de "SN" et classait donc les francophones africains en France.
     function regionOf(tag) {
       if (!tag) return '';
       try {
@@ -168,6 +158,7 @@
     '.mcp-call-overlay .mcp-center{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:420px;margin-top:96px;}',
     '.mcp-call-overlay .mcp-avatar{width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgb(232,97,12);color:#fff;font-size:32px;font-weight:700;text-transform:uppercase;border:3px solid rgba(255,255,255,.25);margin-bottom:16px;}',
     '.mcp-call-overlay .mcp-name{color:#fff;font-size:20px;font-weight:600;margin-bottom:4px;text-align:center;}',
+    '.mcp-call-overlay .mcp-country{color:rgba(255,255,255,.72);font-size:13px;font-weight:500;margin:-1px 0 6px;text-align:center;letter-spacing:.2px;}',
     '.mcp-call-overlay .mcp-state{color:rgba(255,255,255,.92);font-size:14px;margin-bottom:8px;text-align:center;}',
     '.mcp-call-overlay .mcp-timer{color:rgba(255,255,255,.85);font-size:15px;font-variant-numeric:tabular-nums;margin-bottom:32px;}',
     '.mcp-call-overlay .mcp-actions{display:flex;gap:20px;}',
@@ -195,10 +186,10 @@
     '.mcp-chat .mcp-chat-head .mcp-who{flex:1;min-width:0;}',
     '.mcp-chat .mcp-chat-head .mcp-who b{display:block;font-size:14px;font-weight:600;line-height:1.2;}',
     '.mcp-chat .mcp-chat-head .mcp-who span{display:block;font-size:11px;opacity:.85;line-height:1.2;}',
-    '.mcp-chat .mcp-close{background:none;border:none;color:inherit;cursor:pointer;padding:4px;display:flex;opacity:.9;}',
+    '.mcp-chat .mcp-close{background:none;border:none;color:inherit;cursor:pointer;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;opacity:.9;border-radius:10px;flex-shrink:0;}',
     '.mcp-chat .mcp-close:hover{opacity:1;}',
     '.mcp-chat .mcp-close svg{width:18px;height:18px;}',
-    '.mcp-chat .mcp-call{background:none;border:none;color:inherit;cursor:pointer;padding:4px;display:flex;opacity:.9;}',
+    '.mcp-chat .mcp-call{background:none;border:none;color:inherit;cursor:pointer;width:44px;height:44px;padding:0;display:flex;align-items:center;justify-content:center;opacity:.9;border-radius:10px;flex-shrink:0;}',
     '.mcp-chat .mcp-call:hover{opacity:1;}',
     '.mcp-chat .mcp-call svg{width:18px;height:18px;}',
     '.mcp-chat .mcp-body{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:rgb(var(--mgt-muted,248,250,252));}',
@@ -216,12 +207,28 @@
     '@keyframes mcpBlink{0%,60%,100%{opacity:.25;transform:translateY(0);}30%{opacity:1;transform:translateY(-3px);}}',
     '.mcp-chat .mcp-foot{display:flex;gap:8px;padding:10px 12px;background:rgb(var(--mgt-card,255,255,255));border-top:1px solid rgb(var(--mgt-border,226,232,240));}',
     '.mcp-chat .mcp-input{flex:1;border:1px solid rgb(var(--mgt-input,226,232,240));background:rgb(var(--mgt-background,255,255,255));color:rgb(var(--mgt-foreground,15,23,42));border-radius:10px;padding:10px 12px;font-size:13px;outline:none;font-family:inherit;}',
-    '.mcp-chat .mcp-send{flex-shrink:0;width:40px;height:40px;border-radius:10px;border:none;background:rgb(var(--mgt-primary,26,92,42));color:rgb(var(--mgt-primary-foreground,255,255,255));cursor:pointer;display:flex;align-items:center;justify-content:center;}',
+    '.mcp-chat .mcp-send{flex-shrink:0;width:44px;height:44px;border-radius:10px;border:none;background:rgb(var(--mgt-primary,26,92,42));color:rgb(var(--mgt-primary-foreground,255,255,255));cursor:pointer;display:flex;align-items:center;justify-content:center;}',
     '.mcp-chat .mcp-send svg{width:18px;height:18px;}',
     '',
     '.mcp-delivery-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:9999px;font-size:12px;font-weight:600;line-height:1.2;background:rgb(var(--mgt-primary-50,232,245,233));color:rgb(var(--mgt-primary-700,38,112,42));}',
     'html.dark .mcp-delivery-badge{background:rgba(76,168,82,.16);color:rgb(129,199,134);}',
     '.mcp-delivery-badge svg{width:15px;height:15px;flex-shrink:0;}',
+    '',
+    '.mcp-voicemail-overlay{position:fixed;inset:0;z-index:9700;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;}',
+    '.mcp-voicemail-overlay.open{opacity:1;visibility:visible;}',
+    '.mcp-voicemail-card{background:rgb(var(--mgt-card,255,255,255));color:rgb(var(--mgt-foreground,15,23,42));border:1px solid rgb(var(--mgt-border,226,232,240));border-radius:16px;width:100%;max-width:400px;padding:26px;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.4);}',
+    '.mcp-voicemail-icon{width:60px;height:60px;margin:0 auto 14px;border-radius:50%;background:rgb(var(--mgt-accent-50,255,243,224));display:flex;align-items:center;justify-content:center;color:rgb(var(--mgt-accent,232,97,12));}',
+    '.mcp-voicemail-title{font-size:18px;font-weight:700;margin:0 0 6px;}',
+    '.mcp-voicemail-sub{font-size:13.5px;color:rgb(var(--mgt-muted-foreground,100,116,139));margin:0 0 18px;line-height:1.5;}',
+    '.mcp-voicemail-timer{font-size:13px;font-weight:600;color:rgb(var(--mgt-accent,232,97,12));margin-bottom:12px;min-height:18px;font-variant-numeric:tabular-nums;}',
+    '.mcp-voicemail-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}',
+    '.mcp-voicemail-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;border-radius:10px;font-size:14px;font-weight:600;border:none;cursor:pointer;font-family:inherit;transition:transform .12s,opacity .15s;}',
+    '.mcp-voicemail-btn:active{transform:scale(.98);}',
+    '.mcp-voicemail-btn.primary{background:rgb(var(--mgt-primary,26,92,42));color:rgb(var(--mgt-primary-foreground,255,255,255));}',
+    '.mcp-voicemail-btn.rec{background:rgb(var(--mgt-accent,232,97,12));color:#fff;}',
+    '.mcp-voicemail-btn.ghost{background:transparent;color:rgb(var(--mgt-foreground,15,23,42));border:1px solid rgb(var(--mgt-border,226,232,240));}',
+    '.mcp-voicemail-btn[disabled]{opacity:.5;cursor:default;}',
+    '.mcp-voicemail-note{font-size:11.5px;color:rgb(var(--mgt-muted-foreground,100,116,139));margin-top:14px;}',
     ''
   ].join('\n');
 
@@ -243,6 +250,7 @@
     '<div class="mcp-center">' +
       '<div class="mcp-avatar" data-mcp="avatar">MT</div>' +
       '<div class="mcp-name" data-mcp="name">—</div>' +
+      '<div class="mcp-country" data-mcp="country" style="display:none;"></div>' +
       '<div class="mcp-state" data-mcp="state">Connexion…</div>' +
       '<div class="mcp-timer" data-mcp="timer"></div>' +
       '<div class="mcp-actions">' +
@@ -294,6 +302,33 @@
     '</div>';
   document.body.appendChild(chatEl);
 
+  /* ------------------------------------------------------------------ *
+   *  DOM : répondeur (message vocal vers le support)
+   * ------------------------------------------------------------------ */
+  var voicemailOverlay = document.createElement('div');
+  voicemailOverlay.className = 'mcp-voicemail-overlay';
+  voicemailOverlay.setAttribute('role', 'dialog');
+  voicemailOverlay.setAttribute('aria-label', 'Laissez un message vocal');
+  voicemailOverlay.innerHTML =
+    '<div class="mcp-voicemail-card">' +
+      '<div class="mcp-voicemail-icon">' +
+        '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>' +
+      '</div>' +
+      '<h3 class="mcp-voicemail-title">Laisser un message vocal</h3>' +
+      '<p class="mcp-voicemail-sub">Le support ne peut pas répondre pour le moment. Enregistrez un message et l\'équipe vous rappellera.</p>' +
+      '<div class="mcp-voicemail-timer" data-mcp-voicemail="timer">0:00</div>' +
+      '<div class="mcp-voicemail-actions">' +
+        '<button type="button" class="mcp-voicemail-btn rec" data-mcp-voicemail="record">' +
+          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>' +
+          'Enregistrer' +
+        '</button>' +
+        '<button type="button" class="mcp-voicemail-btn primary" data-mcp-voicemail="send" disabled>Envoyer</button>' +
+        '<button type="button" class="mcp-voicemail-btn ghost" data-mcp-voicemail="cancel">Annuler</button>' +
+      '</div>' +
+      '<p class="mcp-voicemail-note">Le message est envoyé uniquement à l\'équipe support MangooTech.</p>' +
+    '</div>';
+  document.body.appendChild(voicemailOverlay);
+
   function q(sel, root) { return (root || document).querySelector(sel); }
 
   /* ------------------------------------------------------------------ *
@@ -323,8 +358,6 @@
   // candidats au lieu de laisser l'appel mourir silencieusement.
   var restarting = false;
   var iceWatchdog = null;
-  var iceRestartAttempts = 0;
-  var ICE_RESTART_MAX = 3; // nombre de renégociations avant abandon
   function clearIceWatchdog() {
     if (iceWatchdog) { clearTimeout(iceWatchdog); iceWatchdog = null; }
   }
@@ -343,17 +376,12 @@
     if (restarting) return;
     var pc = callState.pc;
     if (!pc || !callState.open || !callState.connected || !callState.callId) return;
-    if (iceRestartAttempts >= ICE_RESTART_MAX) return; // abandon après N tentatives
     restarting = true;
-    iceRestartAttempts++;
     setCallState('Rétablissement…');
     pc.createOffer({ iceRestart: true })
       .then(function (offer) { return pc.setLocalDescription(offer); })
       .then(function () {
         sendWS({ type: 'call-renegotiate', callId: callState.callId, sdp: pc.localDescription });
-        // Après un délai, on vérifie si la connexion s'est rétablie ; sinon on
-        // relance une nouvelle tentative (réseaux mobiles instables : la première
-        // renégociation peut échouer silencieusement).
         setTimeout(function () {
           restarting = false;
           var cur = callState.pc && callState.pc.iceConnectionState;
@@ -385,6 +413,16 @@
     callState.target = target;
     q('[data-mcp="avatar"]', callOverlay).textContent = initials(target && target.name);
     q('[data-mcp="name"]', callOverlay).textContent = target && target.name ? target.name : '—';
+    var countryEl = q('[data-mcp="country"]', callOverlay);
+    var country = target && target.country;
+    if (countryEl) {
+      if (country) {
+        countryEl.innerHTML = (target.countryCode ? flagHtml(target.countryCode) + ' ' : '') + escapeHtml(country);
+      } else {
+        countryEl.innerHTML = '';
+      }
+      countryEl.style.display = country ? '' : 'none';
+    }
   }
 
   function resetVideos() {
@@ -679,6 +717,38 @@
   // isReal() devient vrai (événement 'registered').
   var outbox = [];
 
+  // File d'attente PERSISTANTE (localStorage) des envois à différer quand le
+  // réseau est coupé (messages, notes vocales, vidéos, demandes de rendez-vous).
+  // Contrairement à la file « outbox » (mémoire), elle survit au rechargement / à la
+  // fermeture de l'appli : on peut écrire un message hors-ligne, fermer l'appli,
+  // et le voir repartir seul au retour de la connexion.
+  var OUTBOX_KEY = 'mgt_outbox_v1';
+  function readPersistedOutbox() {
+    try { return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function writePersistedOutbox(arr) {
+    try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(arr)); } catch (e) { /* ignore */ }
+  }
+  // Met en file un payload WS sérialisable. Hors-ligne, il est persisté ; en ligne
+  // (isReal), il part immédiatement.
+  function queueOutboxPayload(payload) {
+    if (isReal()) { sendWS(payload); return true; }
+    var arr = readPersistedOutbox();
+    arr.push({ payload: payload, ts: Date.now() });
+    writePersistedOutbox(arr);
+    ensureGuest();
+    return true;
+  }
+  function flushPersistedOutbox() {
+    if (!isReal()) return;
+    var arr = readPersistedOutbox();
+    if (!arr.length) return;
+    writePersistedOutbox([]);
+    arr.forEach(function (item) {
+      try { if (item && item.payload) sendWS(item.payload); } catch (e) {}
+    });
+  }
+
   function enqueueOutbox(fn) {
     if (isReal()) { fn(); return true; }
     outbox.push(fn);
@@ -690,7 +760,17 @@
     if (!isReal()) return;
     var queue = outbox.splice(0, outbox.length);
     queue.forEach(function (fn) { try { fn(); } catch (e) {} });
+    // Rejoue aussi les envois différés persistés (messages / rendez-vous écrits
+    // hors-ligne), désormais livrables.
+    flushPersistedOutbox();
   }
+
+  // Au retour du réseau, on relance immédiatement la connexion WebSocket (au lieu
+  // d'attendre le backoff de reconnexion) : le 'registered' serveur déclenchera
+  // flushOutbox(), qui rejouera la file persistée.
+  window.addEventListener('online', function () {
+    ensureWS();
+  });
 
   // Résout l'identifiant de routage d'une cible : un prestataire/boutique est
   // référencé par `vendorId` (ex. pro-41cafa4bcb31) côté annuaire, pas par
@@ -730,12 +810,10 @@
     var p = (location.pathname || '').toLowerCase();
     var m = p.match(/\/([^/]+)$/);
     var name = m ? m[1] : p;
-    if (name === 'chat.html' || name === 'messages.html') return 'chat';
+    if (name === 'chat.html' || name === 'messages.html' || name === 'client-agenda.html') return 'chat';
     if (name === 'dashboard-messages.html') return 'dashboard';
+    if (name === 'dashboard-agenda.html') return 'dashboard';
     if (name === 'dashboard-support-messages.html') return 'dashboard';
-    // Console Support : l'équipe y reste « en ligne » et les messages entrants
-    // s'affichent via le mini-chat auto-ouvert. On la traite comme une page de
-    // messagerie pour ne pas déclencher de notification push redondante.
     if (name === 'dashboard-support-console.html') return 'support';
     return 'browse';
   }
@@ -780,8 +858,13 @@
     var RTCPC = global.RTCPeerConnection || global.webkitRTCPeerConnection;
     var pc = new RTCPC({ iceServers: [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-      { urls: ['turn:turn.mangoo.tech:3478', 'turn:turn.mangoo.tech:3478?transport=tcp', 'turns:turn.mangoo.tech:5349?transport=tcp'], username: 'mangoo', credential: 'MangooTurn2026_AQIz4jqmFwgZGV8DEuOLrA' },
-      { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
+      // TURN dédié MangooTech — relais principal et unique. Il est OBLIGATOIRE
+      // pour relayer l'audio derrière un NAT symétrique (nombreux mobiles et
+      // réseaux à l'étranger). S'il est hors ligne, ces appels restent en P2P
+      // via STUN (host/srflx) et peuvent échouer : il faut alors remettre le
+      // serveur coturn turn.mangoo.tech en service (voir serveur d'infra).
+      // UDP + TCP (3478) et TURNS (5349) pour traverser les pare-feux stricts.
+      { urls: ['turn:turn.mangoo.tech:3478', 'turn:turn.mangoo.tech:3478?transport=tcp', 'turns:turn.mangoo.tech:5349?transport=tcp'], username: 'mangoo', credential: 'MangooTurn2026_AQIz4jqmFwgZGV8DEuOLrA' }
     ] });
     pc.onicecandidate = function (e) {
       if (e.candidate && callState.callId) {
@@ -897,7 +980,7 @@
       accept: function () { acceptIncoming(); },
       reject: function () { rejectIncoming(); }
     });
-    incomingCall({ id: msg.from, name: msg.fromName, role: 'peer' });
+    incomingCall({ id: msg.from, name: msg.fromName, role: 'peer', country: msg.country, countryCode: msg.countryCode });
   }
 
   function acceptIncoming() {
@@ -966,10 +1049,241 @@
     endCall(false);
   }
 
+  /* ------------------------------------------------------------------ *
+   *  Répondeur (message vocal vers le support)
+   * ------------------------------------------------------------------ */
+  var voicemail = {
+    open: false,
+    stream: null,
+    recorder: null,
+    chunks: [],
+    mime: 'audio/webm',
+    timer: null,
+    seconds: 0,
+    recording: false,
+    sending: false
+  };
+
+  function vmEl(sel) { return q('[data-mcp-voicemail="' + sel + '"]', voicemailOverlay); }
+
+  function vmSetTimer() {
+    var el = vmEl('timer');
+    if (el) el.textContent = formatTimer(voicemail.seconds);
+  }
+
+  function vmPickMime() {
+    if (!global.MediaRecorder) return '';
+    var candidates = ['audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        if (global.MediaRecorder.isTypeSupported && global.MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+      } catch (e) {}
+    }
+    return '';
+  }
+
+  var VM_REC_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>';
+  var VM_STOP_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+
+  // État du bouton principal : « Enregistrer » au repos, « Arrêter » pendant la
+  // capture. Le bouton reste TOUJOURS cliquable (c'est lui qui démarre et arrête).
+  function vmSetRecordButton(state) {
+    var btn = vmEl('record');
+    if (!btn) return;
+    if (state === 'recording') {
+      btn.innerHTML = VM_STOP_SVG + 'Arrêter';
+      btn.disabled = false;
+    } else {
+      btn.innerHTML = VM_REC_SVG + (voicemail.chunks.length ? 'Réenregistrer' : 'Enregistrer');
+      btn.disabled = false;
+    }
+  }
+
+  // Le support étant indisponible, on lit à voix haute la consigne affichée à
+  // l'écran (message vocal du support), avant que l'appelant enregistre le sien.
+  function speakVoicemailGreeting() {
+    try {
+      if (!global.speechSynthesis || !global.SpeechSynthesisUtterance) return;
+      var u = new global.SpeechSynthesisUtterance("Le support ne peut pas répondre pour le moment. Veuillez laisser votre message après le bip, et l'équipe vous rappellera dès que possible.");
+      u.lang = 'fr-FR';
+      u.rate = 1;
+      u.pitch = 1;
+      global.speechSynthesis.cancel();
+      global.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function vmReset() {
+    vmStopRecording();
+    voicemail.chunks = [];
+    voicemail.seconds = 0;
+    voicemail.sending = false;
+    vmSetTimer();
+    var title = q('.mcp-voicemail-title', voicemailOverlay);
+    var sub = q('.mcp-voicemail-sub', voicemailOverlay);
+    if (title) title.textContent = 'Laisser un message vocal';
+    if (sub) sub.textContent = 'Le support ne peut pas répondre pour le moment. Enregistrez un message et l\'équipe vous rappellera.';
+    var actions = q('.mcp-voicemail-actions', voicemailOverlay);
+    if (actions) {
+      actions.innerHTML =
+        '<button type="button" class="mcp-voicemail-btn rec" data-mcp-voicemail="record">' +
+          '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>' +
+          'Enregistrer' +
+        '</button>' +
+        '<button type="button" class="mcp-voicemail-btn primary" data-mcp-voicemail="send" disabled>Envoyer</button>' +
+        '<button type="button" class="mcp-voicemail-btn ghost" data-mcp-voicemail="cancel">Annuler</button>';
+    }
+  }
+
+  function openVoicemail() {
+    vmReset();
+    voicemail.open = true;
+    voicemailOverlay.classList.add('open');
+    speakVoicemailGreeting();
+  }
+
+  function closeVoicemail() {
+    vmStopRecording();
+    voicemail.open = false;
+    voicemailOverlay.classList.remove('open');
+  }
+
+  function vmStartRecording() {
+    if (voicemail.recording || voicemail.sending) return;
+    getMedia('audio').then(function (stream) {
+      var Rec = global.MediaRecorder || global.webkitMediaRecorder;
+      if (!Rec) {
+        var sub = q('.mcp-voicemail-sub', voicemailOverlay);
+        if (sub) sub.textContent = 'L\'enregistrement n\'est pas pris en charge par ce navigateur.';
+        return;
+      }
+      voicemail.stream = stream;
+      voicemail.chunks = [];
+      var mime = vmPickMime();
+      var rec;
+      try { rec = mime ? new Rec(stream, { mimeType: mime }) : new Rec(stream); }
+      catch (e) { rec = new Rec(stream); }
+      voicemail.recorder = rec;
+      voicemail.mime = rec.mimeType || 'audio/webm';
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) voicemail.chunks.push(e.data); };
+      rec.onstop = function () {
+        if (voicemail.stream) {
+          voicemail.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+          voicemail.stream = null;
+        }
+        voicemail.recorder = null;
+        vmSetRecordButton('idle');
+        vmEl('send').disabled = !voicemail.chunks.length;
+      };
+      rec.start();
+      voicemail.recording = true;
+      voicemail.seconds = 0;
+      vmSetTimer();
+      voicemail.timer = setInterval(function () {
+        voicemail.seconds++;
+        vmSetTimer();
+        if (voicemail.seconds >= 120) vmStopRecording();
+      }, 1000);
+      vmSetRecordButton('recording');
+      vmEl('send').disabled = true;
+    }).catch(function () {
+      var sub = q('.mcp-voicemail-sub', voicemailOverlay);
+      if (sub) sub.textContent = 'Micro indisponible ou refusé. Autorisez le micro pour laisser un message.';
+    });
+  }
+
+  function vmStopRecording() {
+    if (!voicemail.recording) return;
+    voicemail.recording = false;
+    if (voicemail.timer) { clearInterval(voicemail.timer); voicemail.timer = null; }
+    if (voicemail.recorder) {
+      try { if (voicemail.recorder.state === 'recording') voicemail.recorder.requestData(); } catch (e) {}
+      try { if (voicemail.recorder.state !== 'inactive') voicemail.recorder.stop(); } catch (e) {}
+    }
+  }
+
+  function vmShowError(text) {
+    voicemail.sending = false;
+    var sub = q('.mcp-voicemail-sub', voicemailOverlay);
+    if (sub) sub.textContent = text;
+    vmEl('send').disabled = !voicemail.chunks.length;
+    vmEl('record').disabled = false;
+    var cancel = vmEl('cancel');
+    if (cancel) cancel.disabled = false;
+  }
+
+  function vmSend() {
+    if (voicemail.sending || !voicemail.chunks.length) return;
+    voicemail.sending = true;
+    vmEl('send').disabled = true;
+    vmEl('record').disabled = true;
+    var cancel = vmEl('cancel');
+    if (cancel) cancel.disabled = true;
+    var blob;
+    try { blob = new Blob(voicemail.chunks, { type: voicemail.mime }); }
+    catch (e) { blob = new Blob(voicemail.chunks); }
+    var reader = new FileReader();
+    reader.onerror = function () { vmShowError('Impossible de lire l\'enregistrement. Réessayez.'); };
+    reader.onload = function () {
+      var geo = detectCountry();
+      var id = ensureGuest();
+      var payload = {
+        audio: String(reader.result || ''),
+        mime: voicemail.mime,
+        duration: voicemail.seconds,
+        fromId: id ? id.id : '',
+        fromName: id ? id.name : 'Visiteur',
+        country: geo.country,
+        countryCode: geo.countryCode
+      };
+      fetch('/api/voicemail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (d) {
+          if (d && d.ok) {
+            voicemail.sending = false;
+            var title = q('.mcp-voicemail-title', voicemailOverlay);
+            var sub = q('.mcp-voicemail-sub', voicemailOverlay);
+            var timer = vmEl('timer');
+            if (title) title.textContent = 'Message envoyé';
+            if (sub) sub.textContent = 'Merci ! L\'équipe support vous rappellera dès que possible.';
+            if (timer) timer.textContent = '';
+            var actions = q('.mcp-voicemail-actions', voicemailOverlay);
+            if (actions) {
+              actions.innerHTML = '<button type="button" class="mcp-voicemail-btn primary" data-mcp-voicemail="done">Fermer</button>';
+            }
+          } else {
+            vmShowError('Impossible d\'envoyer le message. Réessayez.');
+          }
+        })
+        .catch(function () { vmShowError('Erreur réseau. Réessayez.'); });
+    };
+    reader.readAsDataURL(blob);
+  }
+
+  voicemailOverlay.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-mcp-voicemail]') : null;
+    if (!btn) return;
+    var act = btn.getAttribute('data-mcp-voicemail');
+    if (act === 'record') { if (voicemail.recording) vmStopRecording(); else vmStartRecording(); }
+    else if (act === 'send') vmSend();
+    else if (act === 'cancel' || act === 'done') closeVoicemail();
+  });
+
   function onCallError(msg) {
     stopRingback();
-    if (msg.reason === 'offline') setCallState('Utilisateur indisponible');
-    else setCallState('Appel impossible');
+    if (msg.reason === 'no-answer') {
+      // Le support n'a pas décroché dans le délai imparti : on propose au
+      // correspondant de laisser un message vocal.
+      endCall(false);
+      openVoicemail();
+    } else if (msg.reason === 'offline') {
+      setCallState('Utilisateur indisponible');
+    } else {
+      setCallState('Appel impossible');
+    }
   }
 
   function addRemoteIce(candidate) {
@@ -1397,7 +1711,7 @@
       var payload = { type: 'chat-message', to: to, text: String(text || '') };
       if (msgId) payload.msgId = String(msgId);
       if (replyTo) payload.replyTo = String(replyTo);
-      return enqueueOutbox(function () { sendWS(payload); });
+      return queueOutboxPayload(payload);
     },
     // Envoie un message vocal (note audio) : `audio` est une data URL base64,
     // `duration` la durée en secondes, `mime` le type MIME de l'enregistrement.
@@ -1408,7 +1722,7 @@
         duration: Number(duration) || 0, mime: String(mime || 'audio/webm')
       };
       if (msgId) payload.msgId = String(msgId);
-      return enqueueOutbox(function () { sendWS(payload); });
+      return queueOutboxPayload(payload);
     },
     // Envoie un message vidéo (capture caméra) : video est une data URL base64,
     // duration la durée en secondes, mime le type MIME (video/webm…).
@@ -1419,7 +1733,7 @@
         duration: Number(duration) || 0, mime: String(mime || 'video/webm')
       };
       if (msgId) payload.msgId = String(msgId);
-      return enqueueOutbox(function () { sendWS(payload); });
+      return queueOutboxPayload(payload);
     },
     // Modifie un message déjà envoyé (auteur uniquement, résolu par msgId côté
     // serveur). Le destinataire reçoit `chat-edited`.
@@ -1469,15 +1783,14 @@
       var payload = {
         type: 'appointment-request', to: to,
         service: data && data.service, day: data && data.day,
-        time: data && data.time, note: data && data.note
+        time: data && data.time, note: data && data.note,
+        apptId: data && data.apptId
       };
-      return enqueueOutbox(function () { sendWS(payload); });
+      return queueOutboxPayload(payload);
     },
     replyAppointment: function (apptId, accept) {
-      if (isReal() && apptId) {
-        return sendWS({ type: accept ? 'appointment-confirm' : 'appointment-decline', apptId: apptId });
-      }
-      return false;
+      if (!apptId) return false;
+      return queueOutboxPayload({ type: accept ? 'appointment-confirm' : 'appointment-decline', apptId: apptId });
     },
 
     /* Appels */
@@ -1671,7 +1984,7 @@
     el.setAttribute('aria-label', 'Rejoindre le live en cours');
     el.style.cssText =
       'position:fixed;top:16px;right:16px;z-index:9999;display:none;' +
-      'align-items:center;gap:7px;padding:8px 14px;border-radius:9999px;' +
+      'align-items:center;gap:7px;padding:8px 14px;min-height:44px;border-radius:9999px;' +
       'background:#ef4444;color:#fff;font-weight:600;font-size:13px;line-height:1;' +
       'box-shadow:0 4px 14px rgba(0,0,0,.18);text-decoration:none;' +
       'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
@@ -1801,6 +2114,38 @@
   } else {
     injectLiveBanner();
   }
+
+  /* ------------------------------------------------------------------ *
+   *  Analytics interne : journal des pages vues (qui a consulté quoi)
+   *  Envoie, à chaque chargement de page, la page courante + un identifiant
+   *  de session anonyme. Le serveur rattache la visite au compte connecté
+   *  (via le jeton Bearer ou le cookie de session) quand il existe.
+   * ------------------------------------------------------------------ */
+  function trackPageview() {
+    try {
+      var sid = null;
+      try { sid = localStorage.getItem('mgt_analytics_session'); } catch (e) {}
+      if (!sid) {
+        sid = 'sess-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+        try { localStorage.setItem('mgt_analytics_session', sid); } catch (e) {}
+      }
+      var token = null;
+      try { token = localStorage.getItem('mgt_token'); } catch (e) {}
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      fetch('/api/analytics/pageview', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: headers,
+        body: JSON.stringify({
+          page: location.pathname + location.search,
+          sessionId: sid,
+          referrer: document.referrer || ''
+        })
+      }).catch(function () { /* silencieux : l'analytics ne bloque jamais la page */ });
+    } catch (e) { /* silencieux */ }
+  }
+  trackPageview();
 })(window);
 
 /* ==========================================================================
