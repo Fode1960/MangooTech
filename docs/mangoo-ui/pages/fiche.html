@@ -557,7 +557,7 @@ html.dark {
     <div class="rounded-lg border overflow-hidden" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm);">
       <div class="p-5 border-b" style="border-color: rgb(var(--mgt-border));">
         <h3 class="h3" style="color: rgb(var(--mgt-foreground));"><i data-lucide="map" class="h-5 w-5 inline mr-2" style="color: rgb(var(--mgt-primary));"></i>Zone de couverture</h3>
-        <p class="caption mt-1" style="color: rgb(var(--mgt-muted-foreground));">Livraison disponible dans les quartiers indiques</p>
+        <p class="caption mt-1" id="coverage-subtitle" style="color: rgb(var(--mgt-muted-foreground));">Zone de couverture</p>
       </div>
       <div class="p-5">
         <!-- Miniature map -->
@@ -592,36 +592,12 @@ html.dark {
               <circle cx="280" cy="130" r="8" fill="rgb(var(--mgt-accent))" opacity=".95"/>
               <circle cx="280" cy="130" r="4" fill="rgb(var(--mgt-accent-foreground))"/>
             </g>
-            <!-- Quartiers desservis -->
-            <text x="280" y="112" font-family="var(--mgt-font-sans)" font-size="11" font-weight="600" fill="rgb(var(--mgt-primary-700))" text-anchor="middle">La Villette</text>
-            <text x="210" y="95" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Buttes-Chaumont</text>
-            <text x="350" y="110" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Belleville</text>
-            <text x="310" y="170" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Ourcq</text>
-            <text x="240" y="170" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Stalingrad</text>
-            <text x="295" y="195" font-family="var(--mgt-font-sans)" font-size="9" fill="rgb(var(--mgt-muted-foreground))" text-anchor="middle">Crimée</text>
+            <!-- Ville desservie (libellé mis à jour dynamiquement) -->
+            <text id="coverage-map-label" x="280" y="150" font-family="var(--mgt-font-sans)" font-size="13" font-weight="600" fill="rgb(var(--mgt-primary-700))" text-anchor="middle">Zone desservie</text>
           </svg>
         </div>
-        <!-- Neighborhood Tags -->
-        <div class="flex flex-wrap gap-2 mt-4">
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> La Villette
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Buttes-Chaumont
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Belleville
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Ourcq
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Stalingrad
-          </span>
-          <span class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs" style="border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">
-            <i data-lucide="circle" class="h-2 w-2" style="fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));"></i> Crimée
-          </span>
-        </div>
+        <!-- Villes desservies (rempli dynamiquement) -->
+        <div class="flex flex-wrap gap-2 mt-4" id="coverage-tags"></div>
       </div>
     </div>
   </section>
@@ -1164,6 +1140,36 @@ html.dark {
       var c = data && data.config;
       if (!c) return;
       var p = c.profile || {};
+      // Zone de couverture : refléter les villes réellement desservies (decouverte.villes),
+      // jamais une maquette statique parisienne.
+      var covVilles = (c.decouverte && Array.isArray(c.decouverte.villes) && c.decouverte.villes.length)
+        ? c.decouverte.villes
+        : (p.city ? [p.city] : []);
+      var covRayon = (c.decouverte && c.decouverte.rayonKm) || 0;
+      var covSub = document.getElementById('coverage-subtitle');
+      var covLabel = document.getElementById('coverage-map-label');
+      if (covVilles.length) {
+        var covPrimary = covVilles[0];
+        if (covSub) covSub.textContent = 'Livraison disponible à ' + covPrimary + (covRayon ? (' et ses environs (+' + covRayon + ' km)') : ' et ses environs');
+        if (covLabel) covLabel.textContent = covPrimary;
+        var covTags = document.getElementById('coverage-tags');
+        if (covTags) {
+          covTags.innerHTML = '';
+          covVilles.forEach(function (v) {
+            var s = document.createElement('span');
+            s.className = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs';
+            s.setAttribute('style', 'border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-primary-700)); background-color: rgb(var(--mgt-primary-50)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);');
+            var dot = document.createElement('i');
+            dot.setAttribute('data-lucide', 'circle');
+            dot.className = 'h-2 w-2';
+            dot.setAttribute('style', 'fill: rgb(var(--mgt-success)); color: rgb(var(--mgt-success));');
+            s.appendChild(dot);
+            s.appendChild(document.createTextNode(' ' + v));
+            covTags.appendChild(s);
+          });
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }
       setText(document.getElementById('vendor-title'), p.enseigne || c.vendorName);
       setText(document.getElementById('vendor-description'), p.description);
       if (p.city) setText(document.getElementById('vendor-city'), p.city + (p.country ? ', ' + p.country : ''));
