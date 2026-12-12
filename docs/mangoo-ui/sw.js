@@ -23,7 +23,7 @@ self.addEventListener('install', function (event) {
 // purge des anciens caches (dont « mgt-push-state » qui mémorisait un landing de
 // notification). Cela garantit qu'aucun vieux routage — ex. renvoyer un
 // professionnel vers la page client chat.html — n'est rejoué après coup.
-var SW_VERSION = 'mgt-sw-2026-09-19b';
+var SW_VERSION = 'mgt-sw-2026-12-13';
 
 // Cache persistant du mode faible connexion : les pages et assets pré-cachés depuis
 // « dashboard-hors-ligne.html » y sont conservés pour être servis en repli
@@ -354,6 +354,7 @@ self.addEventListener('notificationclick', function (event) {
   } catch (e) {
     target = '/';
   }
+  target = resolveUrl(target);
 
   // Déduplication : au premier clic on ferme TOUTES les notifications actives
   // (message, appel, live…) — pas seulement celles du même `tag` — afin qu'une
@@ -363,23 +364,26 @@ self.addEventListener('notificationclick', function (event) {
     clearAppBadge().then(function () { return closeAllNotifications(); }).then(function () {
       return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     }).then(function (clientList) {
-      // 1) Une fenêtre est déjà sur la page cible (même URL ou même page sans
-      //    la query string) : on la ramène au premier plan, sans nouvel onglet.
-      var targetPath = '';
-      try { targetPath = new URL(target, self.location.origin).pathname; } catch (e) { targetPath = ''; }
+      function pathOf(u) {
+        try { return new URL(u, self.location.origin).pathname; }
+        catch (e) { return String(u || '').split('?')[0]; }
+      }
+      var targetPath = pathOf(target);
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
-        try {
-          var clientPath = new URL(client.url, self.location.origin).pathname;
-          if (client.url === target || (targetPath && clientPath === targetPath)) {
-            return client.focus().then(function () { return clearLastLanding(); });
-          }
-        } catch (e) { /* ignore */ }
+        var cur = client.url || '';
+        // Réutilise une fenêtre déjà ouverte sur la MÊME page (chemin identique),
+        // ex. la console support ou la messagerie. On la NAVIGUE vers l'URL cible
+        // (avec ses paramètres ?kind=call&from=… / ?kind=message&…) pour que la
+        // page applique l'atterrissage — bouton « Rappeler », conversation ouverte,
+        // etc. — au lieu de rester sur l'ancienne URL sans ces paramètres.
+        if (pathOf(cur) === targetPath) {
+          var nav = (cur === target)
+            ? Promise.resolve()
+            : client.navigate(target).catch(function () { /* la navigation peut échouer ; on focus quand même */ });
+          return nav.then(function () { return client.focus(); }).then(function () { return clearLastLanding(); });
+        }
       }
-      // 2) Sinon on ouvre une fenêtre dédiée vers la cible. On ne navigue plus
-      //    une fenêtre « même origine » arbitraire : cela détournait la mauvaise
-      //    fenêtre (ex. celle d'un autre compte ouvert dans le même navigateur)
-      //    et donnait l'impression qu'il ne se passait rien au clic.
       return self.clients.openWindow(target).then(function () { return clearLastLanding(); });
     })
   );
