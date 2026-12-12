@@ -2041,11 +2041,25 @@
   // rafraîchit la visibilité de la page de messagerie auprès du serveur. Un
   // dashboard « fermé » (onglet masqué) ne doit PAS être considéré comme
   // joignable en temps réel : le serveur enverra alors une notification push.
-  document.addEventListener('visibilitychange', function () {
+  // Sur mobile (Android/iOS), `visibilitychange` peut ne pas être émis avant la
+  // mise en veille du navigateur : on écoute aussi `pagehide` et `freeze`
+  // (Page Lifecycle) pour signaler immédiatement la perte de visibilité. Sinon,
+  // le serveur continuait de sonner l'onglet invisible (call-ring in-app) au
+  // lieu d'envoyer une notification push, et l'appel semblait « n'arriver que
+  // quand on rouvrait l'application ».
+  function notifyVisibility() {
     if (ws && ws.readyState === 1 && identity) {
       sendWS({ type: 'presence-page', page: currentPage(), visible: !document.hidden });
     }
-  });
+  }
+  function notifyHidden() {
+    if (ws && ws.readyState === 1 && identity) {
+      sendWS({ type: 'presence-page', page: currentPage(), visible: false });
+    }
+  }
+  document.addEventListener('visibilitychange', notifyVisibility);
+  window.addEventListener('pagehide', notifyHidden);
+  document.addEventListener('freeze', notifyHidden);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', injectLiveBanner);
