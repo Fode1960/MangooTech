@@ -313,6 +313,9 @@ html.dark {
         if (r === 'prestataire' || r === 'vendeur') return 'dashboard-overview.html#menu';
         return '';
       }
+      function isSupportLanding(l) {
+        try { return !!l && /^\/pages\/dashboard-support-console\.html(\?.*)?$/.test(l); } catch (e) { return false; }
+      }
       function go(u) {
         // Rejoue l'atterrissage d'une notification push mémorisé avant la
         // redirection, pour TOUT compte professionnel (prestataire, vendeur,
@@ -325,6 +328,14 @@ html.dark {
         var landing = null;
         try { landing = localStorage.getItem('mgt_push_landing_v1'); } catch (e) { landing = null; }
         if (landing) {
+          // Un landing « appel vers le Support » (console dédiée) ne doit être
+          // rejoué QUE par le compte Support. Si une session d'un autre compte
+          // (client, prestataire…) est encore active — y compris via le cookie
+          // httpOnly mgt_session restauré par /api/auth/session — on NE le
+          // consomme PAS et on n'auto-redirige pas : on laisse le formulaire de
+          // connexion s'afficher. Une fois le Support connecté,
+          // redirectAfterLogin() rejouera l'atterrissage (overlay « Rappeler »).
+          if (isSupportLanding(landing) && !isSupportUser(u)) return;
           try { localStorage.removeItem('mgt_push_landing_v1'); } catch (e) {}
           if (isPro && /^\/pages\/[A-Za-z0-9._-]+\.html(\?.*)?$/.test(landing) && landing.indexOf('//') < 0) {
             window.location.replace(landing);
