@@ -487,6 +487,7 @@ function createRoom(vendorId, vendorName, vendorWs) {
     vendorLogo: vendorLogoFor(vendorId),
     startedAt: Date.now(),
     viewers: new Set(),   // ws des spectateurs de CETTE salle
+    videoViewers: new Set(), // ws des spectateurs ayant obtenu le flux VIDÉO P2P
     likes: 0,
     orders: 0,
     pinnedProduct: null,  // { name, price, image }
@@ -1356,6 +1357,13 @@ const ABONNEMENT_PLANS = [
   { id: 'premium', name: 'Premium', price: 15000, priceLabel: 'FCFA / mois', icon: 'building-2', commission: 2, features: ['Tout le plan Professionnel', 'Multi-vendeurs', 'Support prioritaire', 'API & intégrations'] }
 ];
 
+// Nombre maximal de spectateurs en VIDÉO simultanée pour le pack Découverte.
+// Au-delà, le téléphone du vendeur ne peut pas relayer en P2P sans serveur
+// (SFU/TURN) facturé. On bloque donc le flux vidéo pour éviter toute facture
+// surprise : les spectateurs supplémentaires restent dans le live (chat,
+// compteur) mais voient un repli « vidéo indisponible ».
+const FREE_LIVE_VIDEO_LIMIT = 5;
+
 function seedVendorConfig() {
   return {
     'pro-41cafa4bcb31': {
@@ -1662,15 +1670,19 @@ function vendorConfigFor(vendorId) {
   return vendorConfig[id];
 }
 
+// Pack d'abonnement d'un vendeur (objet complet). Valeur de repli : Découverte.
+function vendorPlanFor(vendorId) {
+  const cfg = vendorConfigFor(vendorId);
+  const planId = (cfg && cfg.subscription && cfg.subscription.plan) || 'decouverte';
+  return ABONNEMENT_PLANS.find(function (p) { return p.id === planId; }) || ABONNEMENT_PLANS[0];
+}
+
 // Commission plateforme d'un vendeur, dérivée de son PACK d'abonnement
 // (source de vérité unique). Le rôle (prestataire/boutique) n'entre plus
 // en jeu. Échelle dégressive : Découverte 8%, Visibilité 5%,
 // Professionnel 3%, Premium 2%. Valeur de repli : Découverte (8%).
 function planCommissionFor(vendorId) {
-  const cfg = vendorConfigFor(vendorId);
-  const planId = (cfg && cfg.subscription && cfg.subscription.plan) || 'decouverte';
-  const plan = ABONNEMENT_PLANS.find(function (p) { return p.id === planId; }) || ABONNEMENT_PLANS[0];
-  return Number(plan.commission) || 0;
+  return Number(vendorPlanFor(vendorId).commission) || 0;
 }
 
 // Logo du vendeur : priorité au logo du compte (users.json, data URL), sinon
@@ -5085,6 +5097,7 @@ function leaveAllRooms(ws) {
   liveRooms.forEach(function (room) {
     if (room.viewers.has(ws)) {
       room.viewers.delete(ws);
+      room.videoViewers.delete(ws);
       const vws = vendorWsOf(room);
       if (vws) send(vws, { type: 'live-video-viewer-left', viewerId: ws.meta && ws.meta.id });
       if (vws) send(vws, { type: 'live-viewers-list', viewers: roomViewersList(room) });
@@ -5175,6 +5188,7 @@ function stopRoom(room) {
     if (specWs && specWs.liveRoomId === room.vendorId) delete specWs.liveRoomId;
   });
   room.viewers.clear();
+  room.videoViewers.clear();
   room.vendorWs = null;
   liveRooms.delete(roomKey(room.vendorId));
 }
@@ -5212,6 +5226,7 @@ function handleLiveLeave(ws) {
   const room = roomById(ws.liveRoomId);
   if (!room || !room.viewers.has(ws)) { delete ws.liveRoomId; return; }
   room.viewers.delete(ws);
+  room.videoViewers.delete(ws);
   delete ws.liveRoomId;
   broadcastToRoom(room, { type: 'live-viewers', viewers: room.viewers.size });
   const vws = vendorWsOf(room);
@@ -5348,6 +5363,15 @@ function handleLiveVideoJoin(ws, msg) {
   if (!ws.meta || ws.meta.id === room.vendorId) return; // le vendeur ne regarde pas son propre flux
   const vws = vendorWsOf(room);
   if (!vws) { send(ws, { type: 'live-video-unavailable' }); return; }
+  // Pack Découverte : le direct est limité à du P2P pur, soit ~5 spectateurs en
+  // vidéo simultanée (le maximum fiable depuis le téléphone du vendeur sans
+  // relais). Au-delà, on refuse le flux vidéo pour éviter tout coût de relais.
+  const plan = vendorPlanFor(room.vendorId);
+  if (plan.id === 'decouverte' && room.videoViewers.size >= FREE_LIVE_VIDEO_LIMIT && !room.videoViewers.has(ws)) {
+    send(ws, { type: 'live-video-unavailable', reason: 'limit' });
+    return;
+  }
+  room.videoViewers.add(ws);
   send(vws, { type: 'live-viewer-joined', viewerId: ws.meta.id, viewerName: ws.meta.name || 'Spectateur' });
 }
 

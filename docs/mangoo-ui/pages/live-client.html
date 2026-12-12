@@ -649,6 +649,9 @@ html.dark {
           break;
         case 'live-video-unavailable':
           showVideoFallback();
+          if (msg.reason === 'limit') {
+            toast('Ce live (pack Découverte) est limité à 5 spectateurs en vidéo. Le vendeur doit passer à un pack supérieur pour diffuser à plus de monde.');
+          }
           break;
         case 'call-accepted':
           handleCallAccepted(msg);
