@@ -483,13 +483,19 @@ html.dark {
 
 <!-- ===== 5. SECTION AVIS (id=reviews-section) ===== -->
   <section id="reviews-section" class="mx-auto max-w-[1200px] px-6 pb-10 hidden" data-tab-content="avis">
+    <div class="rounded-lg border p-6 mb-5" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm);">
+      <h3 class="h3 mb-1" style="color: rgb(var(--mgt-foreground));">Notez ce prestataire</h3>
+      <p class="caption mb-4" style="color: rgb(var(--mgt-muted-foreground));">Votre note aide les autres clients à choisir.</p>
+      <div id="rating-stars" class="flex items-center gap-1" role="radiogroup" aria-label="Note sur 5"></div>
+      <p id="rating-feedback" class="caption mt-3" style="color: rgb(var(--mgt-muted-foreground));"></p>
+    </div>
     <div class="rounded-lg border p-10 text-center" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm);">
       <div class="flex items-center justify-center gap-2 mb-3">
         <i data-lucide="star" class="h-6 w-6 fill-current" style="color: rgb(var(--mgt-accent-400));"></i>
         <span id="reviews-score" class="text-2xl font-bold tabular-nums" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">—</span>
       </div>
-      <h3 class="h3 mb-1" style="color: rgb(var(--mgt-foreground));">Aucun avis publié pour le moment</h3>
-      <p class="caption" style="color: rgb(var(--mgt-muted-foreground));">Les avis clients apparaîtront ici dès leur publication.</p>
+      <h3 class="h3 mb-1" id="reviews-empty-title" style="color: rgb(var(--mgt-foreground));">Aucun avis publié pour le moment</h3>
+      <p class="caption" id="reviews-empty-text" style="color: rgb(var(--mgt-muted-foreground));">Les avis clients apparaîtront ici dès leur publication.</p>
     </div>
   </section>
 
@@ -1046,6 +1052,86 @@ html.dark {
     }
   }
 
+  var currentRating = null;
+  var currentRatingCount = 0;
+
+  function ratingStars() {
+    return document.getElementById('rating-stars');
+  }
+  function renderRating() {
+    var wrap = ratingStars();
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    for (var i = 1; i <= 5; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', i + ' étoile' + (i > 1 ? 's' : ''));
+      b.style.cssText = 'background:none;border:none;cursor:pointer;padding:2px;color:rgb(var(--mgt-border));';
+      b.innerHTML = '<i data-lucide="star" class="h-7 w-7"></i>';
+      (function (n) {
+        b.addEventListener('click', function () { submitRating(n); });
+        b.addEventListener('mouseenter', function () { highlightStars(n); });
+        b.addEventListener('mouseleave', function () { renderRating(); });
+      })(i);
+      wrap.appendChild(b);
+    }
+    var avg = (currentRating != null) ? Math.round(Number(currentRating)) : 0;
+    highlightStars(avg);
+    if (window.lucide) window.lucide.createIcons();
+    var fb = document.getElementById('rating-feedback');
+    if (fb) {
+      if (currentRating != null) {
+        fb.textContent = 'Note moyenne : ' + currentRating + '/5' + (currentRatingCount ? ' (' + currentRatingCount + ' avis)' : '');
+      } else {
+        fb.textContent = 'Soyez le premier à noter.';
+      }
+    }
+    var et = document.getElementById('reviews-empty-title');
+    if (et) et.textContent = (currentRating != null) ? 'Note moyenne' : 'Aucun avis publié pour le moment';
+    var ex = document.getElementById('reviews-empty-text');
+    if (ex) ex.textContent = (currentRating != null) ? 'Merci pour vos avis, de nouvelles notes mettront à jour la moyenne.' : 'Les avis clients apparaîtront ici dès leur publication.';
+  }
+
+  function highlightStars(n) {
+    var wrap = ratingStars();
+    if (!wrap) return;
+    var btns = wrap.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var on = (i + 1) <= n;
+      btns[i].style.color = on ? 'rgb(var(--mgt-accent))' : 'rgb(var(--mgt-border))';
+      var icon = btns[i].querySelector('i');
+      if (icon) icon.style.fill = on ? 'currentColor' : 'none';
+    }
+  }
+
+  function submitRating(n) {
+    fetch('/api/vendor-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'rate', vendorId: vendorId, rating: n })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      if (data && data.ok) {
+        currentRating = data.rating;
+        currentRatingCount = data.ratingCount;
+        var rEl = document.getElementById('vendor-rating');
+        if (rEl && currentRating != null) rEl.textContent = String(currentRating);
+        var rcEl = document.getElementById('vendor-reviews');
+        if (rcEl) rcEl.textContent = '(' + currentRatingCount + ' avis)';
+        var rcEl2 = document.getElementById('vendor-reviews-count');
+        if (rcEl2) rcEl2.textContent = String(currentRatingCount);
+        var scoreEl = document.getElementById('reviews-score');
+        if (scoreEl && currentRating != null) scoreEl.textContent = String(currentRating);
+        renderRating();
+      } else {
+        var fb = document.getElementById('rating-feedback');
+        if (fb) fb.textContent = (data && data.error) ? data.error : 'Impossible d\'enregistrer votre note.';
+      }
+    }).catch(function () {
+      var fb = document.getElementById('rating-feedback');
+      if (fb) fb.textContent = 'Erreur réseau, réessayez.';
+    });
+  }
+
   function seoOrigin() {
     return (window.location && window.location.origin) || '';
   }
@@ -1119,6 +1205,8 @@ html.dark {
     applySeo(match);
 
     initReviews(match.rating);
+    currentRating = (match.rating != null) ? Number(match.rating) : null;
+    renderRating();
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -1141,6 +1229,14 @@ html.dark {
       var c = data && data.config;
       if (!c) return;
       var p = c.profile || {};
+      if (c.rating != null) currentRating = Number(c.rating) || null;
+      currentRatingCount = (c.ratingCount != null) ? (Number(c.ratingCount) || 0) : 0;
+      if (currentRating != null) setText(document.getElementById('vendor-rating'), String(currentRating));
+      var rvEl = document.getElementById('vendor-reviews');
+      if (rvEl) rvEl.textContent = '(' + currentRatingCount + ' avis)';
+      var rvCountEl = document.getElementById('vendor-reviews-count');
+      if (rvCountEl) rvCountEl.textContent = String(currentRatingCount);
+      renderRating();
       // Zone de couverture : refléter les villes réellement desservies (decouverte.villes),
       // jamais une maquette statique parisienne.
       var covVilles = (c.decouverte && Array.isArray(c.decouverte.villes) && c.decouverte.villes.length)

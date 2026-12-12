@@ -7805,6 +7805,25 @@ function handleHttp(req, res) {
           res.end(JSON.stringify({ ok: true, config: vendorConfig[vendor] }));
           return;
         }
+        if (action === 'rate') {
+          const val = Number(body.rating);
+          if (!Number.isFinite(val) || val < 1 || val > 5) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Note invalide (entre 1 et 5).' }));
+            return;
+          }
+          const r = doc.ratings || (doc.ratings = { sum: 0, count: 0 });
+          r.sum = (Number(r.sum) || 0) + val;
+          r.count = (Number(r.count) || 0) + 1;
+          const avg = Math.round((r.sum / r.count) * 10) / 10;
+          doc.rating = avg;
+          doc.ratingCount = r.count;
+          doc.updatedAt = new Date().toISOString();
+          saveVendorConfig();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, rating: avg, ratingCount: r.count }));
+          return;
+        }
         if (action === 'set-plan' && body.plan) {
           doc.subscription = Object.assign({}, doc.subscription || {}, { plan: body.plan, status: 'actif' });
           doc.updatedAt = new Date().toISOString();
