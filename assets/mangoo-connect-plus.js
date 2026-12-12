@@ -854,18 +854,31 @@
     return Promise.reject(new Error('media indisponible'));
   }
 
+  // Mode de test « relais forcé » : en ajoutant ?forceRelay=1 à l'URL, on force
+  // le navigateur à n'utiliser que des candidats relayés (TURN). Cela reproduit
+  // fidèlement un mobile derrière un NAT symétrique / CGNAT à l'étranger, et
+  // permet de valider le chemin relayé (et le relais de secours) depuis un
+  // poste local sans être physiquement à l'étranger.
+  function isForcedRelay() {
+    try {
+      if (global.location && /[?&]forceRelay=1\b/.test(global.location.search || '')) return true;
+      if (global.localStorage && global.localStorage.getItem('mg-force-relay') === '1') return true;
+    } catch (e) {}
+    return false;
+  }
+
   function createPC() {
     var RTCPC = global.RTCPeerConnection || global.webkitRTCPeerConnection;
-    var pc = new RTCPC({ iceServers: [
+    var iceServers = [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-      // TURN dédié MangooTech — relais principal et unique. Il est OBLIGATOIRE
-      // pour relayer l'audio derrière un NAT symétrique (nombreux mobiles et
-      // réseaux à l'étranger). S'il est hors ligne, ces appels restent en P2P
-      // via STUN (host/srflx) et peuvent échouer : il faut alors remettre le
-      // serveur coturn turn.mangoo.tech en service (voir serveur d'infra).
-      // UDP + TCP (3478) et TURNS (5349) pour traverser les pare-feux stricts.
-      { urls: ['turn:turn.mangoo.tech:3478', 'turn:turn.mangoo.tech:3478?transport=tcp', 'turns:turn.mangoo.tech:5349?transport=tcp'], username: 'mangoo', credential: 'MangooTurn2026_AQIz4jqmFwgZGV8DEuOLrA' }
-    ] });
+      // Relais TURN Metered (global) — obligatoire pour relayer l'audio derrière
+      // un NAT symétrique / CGNAT (nombreux mobiles et réseaux à l'étranger).
+      // UDP (80/443), TCP (80) et TURNS (443) pour traverser les pare-feux stricts.
+      { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
+    ];
+    var iceConfig = { iceServers: iceServers };
+    if (isForcedRelay()) { iceConfig.iceTransportPolicy = 'relay'; }
+    var pc = new RTCPC(iceConfig);
     pc.onicecandidate = function (e) {
       if (e.candidate && callState.callId) {
         sendWS({ type: 'ice-candidate', callId: callState.callId, candidate: e.candidate });
