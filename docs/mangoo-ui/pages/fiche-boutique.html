@@ -464,7 +464,7 @@ html.dark {
 
         <div class="mt-4 rounded-md p-4" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-md);">
           <p class="caption mb-1 font-semibold" style="color: rgb(var(--mgt-primary-600)); font-family: var(--mgt-font-sans);">Transcription</p>
-          <p class="body" style="color: rgb(var(--mgt-foreground));">« Bienvenue chez DAN Boutique ! Découvrez nos nouveautés, nos offres de la semaine et nos horaires. »</p>
+          <p class="body" id="welcome-transcript" style="color: rgb(var(--mgt-foreground));">Bienvenue chez notre boutique. Découvrez nos nouveautés, nos offres de la semaine et nos horaires.</p>
         </div>
 
         <p class="caption mt-3 flex items-start gap-2" style="color: rgb(var(--mgt-muted-foreground));">
@@ -1927,6 +1927,7 @@ window.__mgtInitBoutique = function () {
     window._mcpVendor.id = match.id || window._mcpVendor.id;
     window._mcpVendor.vendorId = match.vendorId || window._mcpVendor.vendorId;
     window._mcpVendor.name = match.name || window._mcpVendor.name;
+    if (window.MangooWelcomeTranscript) window.MangooWelcomeTranscript();
     if (match.category) window._mcpVendor.category = match.category;
     if (match.phone) window._mcpVendor.phone = match.phone;
     if (match.lat != null) window._mcpVendor.lat = match.lat;
@@ -1976,7 +1977,10 @@ window.__mgtInitBoutique = function () {
         if (cfgAvatarImg) { cfgAvatarImg.src = cfgLogo; cfgAvatarImg.style.display = 'block'; }
         if (cfgAvatarIcon) cfgAvatarIcon.style.display = 'none';
       }
-      setText(document.getElementById('vendor-title'), p.enseigne || c.vendorName);
+      var vendorName = p.enseigne || c.vendorName;
+      setText(document.getElementById('vendor-title'), vendorName);
+      if (vendorName) window._mcpVendor.name = vendorName;
+      if (window.MangooWelcomeTranscript) window.MangooWelcomeTranscript();
       setText(document.getElementById('vendor-description'), p.description);
       if (p.city) setText(document.getElementById('vendor-city'), p.city + (p.country ? ', ' + p.country : ''));
       if (p.city) {
@@ -2111,8 +2115,20 @@ window.__mgtInitBoutique = function () {
 <script>
 (function () {
   var WELCOME_DURATION = 24; // secondes simulées (durée indicative du message vocal)
-  var WELCOME_TEXT = 'Bienvenue chez DAN Boutique. Découvrez nos nouveautés, nos offres de la semaine et nos horaires.';
   var WELCOME_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
+
+  // Message d'accueil personnalisé : utilise le nom réel de la boutique (chargé
+  // via /api/vendor-config), jamais un nom codé en dur.
+  function welcomeText() {
+    var name = (window._mcpVendor && window._mcpVendor.name) || '';
+    if (name) return 'Bienvenue chez ' + name + '. Découvrez nos nouveautés, nos offres de la semaine et nos horaires.';
+    return 'Bienvenue. Découvrez nos nouveautés, nos offres de la semaine et nos horaires.';
+  }
+
+  function renderWelcomeTranscript() {
+    var el = document.getElementById('welcome-transcript');
+    if (el) el.textContent = welcomeText();
+  }
 
   function fmt(s) {
     var m = Math.floor(s / 60);
@@ -2193,7 +2209,7 @@ window.__mgtInitBoutique = function () {
     setIcon('pause');
     setSourceLabel();
     if (window.MangooWelcomeAudio) {
-      window.MangooWelcomeAudio.play(WELCOME_VENDOR, WELCOME_TEXT, { onEnd: finish });
+      window.MangooWelcomeAudio.play(WELCOME_VENDOR, welcomeText(), { onEnd: finish });
     }
 
     var timeEl = document.getElementById('welcome-time');
@@ -2226,6 +2242,7 @@ window.__mgtInitBoutique = function () {
   function bind() {
     buildWaveform();
     setSourceLabel();
+    renderWelcomeTranscript();
     var btn = document.getElementById('welcome-play-btn');
     if (btn) btn.addEventListener('click', toggle);
     var hero = document.getElementById('welcome-listen-hero');
@@ -2241,6 +2258,10 @@ window.__mgtInitBoutique = function () {
   } else {
     bind();
   }
+
+  // Expose le rafraîchissement de la transcription pour que le script principal
+  // puisse la mettre à jour dès que le nom réel de la boutique est connu.
+  window.MangooWelcomeTranscript = renderWelcomeTranscript;
 })();
 </script>
 <script>
