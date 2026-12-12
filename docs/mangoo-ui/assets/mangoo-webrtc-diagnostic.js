@@ -2,9 +2,8 @@
  * Mangoo Tech — Diagnostic WebRTC (TURN relay) + journal téléchargeable
  * -------------------------------------------------------------------------
  * Affiche en direct, pendant un appel, si le flux audio/vidéo passe par :
- *   - le TURN dédié turn.mangoo.tech  →  « TURN OK » (vert)
- *   - un repli (openrelay / autre)    →  « TURN (repli) » (orange)
- *   - ou en direct P2P (host/srflx)   →  « Direct (P2P) » (bleu)
+ *   - le TURN Metered (global.relay.metered.ca)  →  « TURN OK » (vert)
+ *   - ou en direct P2P (host/srflx)              →  « Direct (P2P) » (bleu)
  *
  * Journal : enregistre en continu, avec horodatage, chaque paire de candidats
  * ICE et son évolution (état, sélection/nomination). Un bouton « Télécharger »
@@ -30,16 +29,15 @@
   } catch (e) { /* ignore */ }
   if (!ON) return;
 
-  // IP publique du VPS coturn (turn.mangoo.tech -> 167.235.27.95).
-  var KNOWN_RELAY_IP = '167.235.27.95';
-  var KNOWN_RELAY_HOST = 'turn.mangoo.tech';
+  // TURN Metered attendu : global.relay.metered.ca (relais cloud mondial).
+  var KNOWN_RELAY_HOST = 'global.relay.metered.ca';
 
   function log() {
     var args = Array.prototype.slice.call(arguments);
     args.unshift('[MangooDiag]');
     try { console.log.apply(console, args); } catch (e) {}
   }
-  log('Diagnostic activé. Repli relais attendu :', KNOWN_RELAY_HOST, '(' + KNOWN_RELAY_IP + ')');
+  log('Diagnostic activé. Relais attendu :', KNOWN_RELAY_HOST);
 
   // --- Journal horodaté --------------------------------------------------
   var SESSION_START = Date.now();
@@ -166,10 +164,9 @@
     var lIp = pair.local.address || '';
 
     if (lType === 'relay') {
-      var ours = lIp.indexOf(KNOWN_RELAY_IP) >= 0;
       return {
-        state: ours ? 'turn-ok' : 'turn-fallback',
-        label: ours ? ('TURN OK — ' + KNOWN_RELAY_HOST) : 'TURN (repli)',
+        state: 'turn-ok',
+        label: 'TURN OK — ' + KNOWN_RELAY_HOST,
         ip: lIp,
         protocol: pair.local.protocol || '',
         lType: lType,
@@ -259,7 +256,7 @@
       fname += '.txt';
       var lines = ['Mangoo Tech — Journal diagnostic WebRTC',
         'Session: ' + iso(SESSION_START) + ' · ' + (location.href || ''),
-        'TURN dédié attendu: ' + KNOWN_RELAY_HOST + ' (' + KNOWN_RELAY_IP + ')',
+        'TURN attendu: ' + KNOWN_RELAY_HOST,
         '---'];
       history.forEach(function (e) {
         if (e.kind === 'pairs') {
@@ -285,7 +282,6 @@
         url: location.href,
         userAgent: navigator.userAgent,
         knownRelayHost: KNOWN_RELAY_HOST,
-        knownRelayIp: KNOWN_RELAY_IP,
         events: history
       };
       blob = new Blob([JSON.stringify(doc, null, 2)], { type: mime });
