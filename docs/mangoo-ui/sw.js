@@ -23,7 +23,7 @@ self.addEventListener('install', function (event) {
 // purge des anciens caches (dont « mgt-push-state » qui mémorisait un landing de
 // notification). Cela garantit qu'aucun vieux routage — ex. renvoyer un
 // professionnel vers la page client chat.html — n'est rejoué après coup.
-var SW_VERSION = 'mgt-sw-2026-12-13';
+var SW_VERSION = 'mgt-sw-2026-12-13b';
 
 // Cache persistant du mode faible connexion : les pages et assets pré-cachés depuis
 // « dashboard-hors-ligne.html » y sont conservés pour être servis en repli
@@ -356,35 +356,47 @@ self.addEventListener('notificationclick', function (event) {
   }
   target = resolveUrl(target);
 
-  // Déduplication : au premier clic on ferme TOUTES les notifications actives
-  // (message, appel, live…) — pas seulement celles du même `tag` — afin qu'une
-  // seconde notification ne reste pas à l'écran et ne soit plus perçue comme
-  // nouvelle après consultation de la première.
-  event.waitUntil(
-    clearAppBadge().then(function () { return closeAllNotifications(); }).then(function () {
-      return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    }).then(function (clientList) {
-      function pathOf(u) {
-        try { return new URL(u, self.location.origin).pathname; }
-        catch (e) { return String(u || '').split('?')[0]; }
-      }
-      var targetPath = pathOf(target);
-      for (var i = 0; i < clientList.length; i++) {
-        var client = clientList[i];
-        var cur = client.url || '';
-        // Réutilise une fenêtre déjà ouverte sur la MÊME page (chemin identique),
-        // ex. la console support ou la messagerie. On la NAVIGUE vers l'URL cible
-        // (avec ses paramètres ?kind=call&from=… / ?kind=message&…) pour que la
-        // page applique l'atterrissage — bouton « Rappeler », conversation ouverte,
-        // etc. — au lieu de rester sur l'ancienne URL sans ces paramètres.
-        if (pathOf(cur) === targetPath) {
-          var nav = (cur === target)
-            ? Promise.resolve()
-            : client.navigate(target).catch(function () { /* la navigation peut échouer ; on focus quand même */ });
-          return nav.then(function () { return client.focus(); }).then(function () { return clearLastLanding(); });
+  // On ouvre (ou ramène au premier plan) la page cible AVANT tout nettoyage
+  // (badge / fermeture des autres notifications). Certains navigateurs mobiles
+  // refusent `clients.openWindow()`/`navigate()` quand trop de travail asynchrone
+  // précède le clic : la navigation doit rester proche de l'activation utilisateur.
+  var opened = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+    function pathOf(u) {
+      try { return new URL(u, self.location.origin).pathname; }
+      catch (e) { return String(u || '').split('?')[0]; }
+    }
+    var targetPath = pathOf(target);
+    for (var i = 0; i < clientList.length; i++) {
+      var client = clientList[i];
+      var cur = client.url || '';
+      // Réutilise une fenêtre déjà ouverte sur la MÊME page (chemin identique),
+      // ex. la console support ou la messagerie. On la NAVIGUE vers l'URL cible
+      // (avec ses paramètres ?kind=call&from=… / ?kind=message&…) pour que la
+      // page applique l'atterrissage — bouton « Rappeler », conversation ouverte,
+      // etc. — au lieu de rester sur l'ancienne URL sans ces paramètres.
+      if (pathOf(cur) === targetPath) {
+        if (cur !== target && typeof client.navigate === 'function') {
+          return client.navigate(target).then(function () { return client.focus(); });
         }
+        return client.focus();
       }
-      return self.clients.openWindow(target).then(function () { return clearLastLanding(); });
+    }
+    return self.clients.openWindow(target);
+  });
+
+  event.waitUntil(
+    opened.then(function () {
+      // Navigation réussie : le landing mémorisé n'a plus lieu d'être rejoué.
+      return clearLastLanding();
+    }).catch(function () {
+      // Ouverture impossible : on CONSERVE le landing mémorisé pour que
+      // l'ouverture via le logo de la PWA redirige quand même vers la cible.
+    }).then(function () {
+      // Déduplication : au premier clic on ferme TOUTES les notifications actives
+      // (message, appel, live…) — pas seulement celles du même `tag` — afin qu'une
+      // seconde notification ne reste pas à l'écran et ne soit plus perçue comme
+      // nouvelle après consultation de la première.
+      return clearAppBadge().then(function () { return closeAllNotifications(); });
     })
   );
 });
