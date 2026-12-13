@@ -177,6 +177,9 @@ html.dark {
                 <div class="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/50 backdrop-blur-sm text-white text-[11px] font-medium">
                     <i data-lucide="shopping-bag" class="w-3.5 h-3.5 text-[rgb(var(--mgt-accent))]"></i>
                     <span id="pinned-product-label">Aucun produit partagé</span>
+                    <button id="btn-zoom-product" class="flex items-center justify-center w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 text-white transition-colors" aria-pressed="false" title="Agrandir le produit chez les spectateurs" style="display:none">
+                        <i data-lucide="maximize" class="w-4 h-4"></i>
+                    </button>
                 </div>
             </div>
 
@@ -255,7 +258,6 @@ html.dark {
                 </div>
             </div>
             <button id="btn-share-product" class="flex items-center justify-center w-11 h-11 rounded-full bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-foreground))]"><i data-lucide="tag" class="w-5 h-5"></i></button>
-            <button id="btn-zoom-product" class="flex items-center justify-center w-11 h-11 rounded-full bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-foreground))]" aria-pressed="false" title="Agrandir le produit chez les spectateurs"><i data-lucide="maximize" class="w-5 h-5"></i></button>
             <button id="btn-effects" class="flex items-center justify-center w-11 h-11 rounded-full bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-foreground))]" aria-pressed="false"><i data-lucide="sparkles" class="w-5 h-5"></i></button>
         </div>
         <button id="btn-stop-stream" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-red-600 text-white text-sm font-semibold">
@@ -428,7 +430,7 @@ html.dark {
         if (label) label.textContent = 'Aucun produit partagé';
         productZoomOn = false;
         var zoomBtn = document.getElementById('btn-zoom-product');
-        if (zoomBtn) { zoomBtn.setAttribute('aria-pressed', 'false'); zoomBtn.style.background = ''; zoomBtn.style.color = ''; swapIcon(zoomBtn, 'maximize'); }
+        if (zoomBtn) { zoomBtn.setAttribute('aria-pressed', 'false'); zoomBtn.style.background = ''; zoomBtn.style.color = ''; zoomBtn.style.display = 'none'; swapIcon(zoomBtn, 'maximize'); }
         lucide.createIcons();
       }
 
@@ -461,8 +463,14 @@ html.dark {
       function setPinned(p) {
         var label = document.getElementById('pinned-product-label');
         if (!label) return;
-        if (!p || !p.name) { label.textContent = 'Aucun produit partagé'; return; }
+        var zoomBtn = document.getElementById('btn-zoom-product');
+        if (!p || !p.name) {
+          label.textContent = 'Aucun produit partagé';
+          if (zoomBtn) zoomBtn.style.display = 'none';
+          return;
+        }
         label.textContent = p.name + (p.price ? ' — ' + p.price : '');
+        if (zoomBtn) zoomBtn.style.display = '';
       }
 
       function appendOrderEvent(name, product) {
@@ -514,9 +522,9 @@ html.dark {
         var btn = document.getElementById('btn-zoom-product');
         if (btn) {
           btn.setAttribute('aria-pressed', String(productZoomOn));
-          btn.style.background = productZoomOn ? 'rgb(var(--mgt-accent) / 0.14)' : '';
-          btn.style.color = productZoomOn ? 'rgb(var(--mgt-accent-700))' : '';
-          swapIcon(btn, productZoomOn ? 'minimize' : 'maximize');
+          btn.style.background = productZoomOn ? 'rgb(var(--mgt-accent))' : '';
+          btn.style.color = productZoomOn ? '#fff' : '';
+          swapIcon(btn, productZoomOn ? 'chevron-down' : 'maximize');
         }
         if (wsReady) send({ type: 'live-product-zoom', zoom: productZoomOn });
         toast(productZoomOn ? 'Produit agrandi chez les spectateurs' : 'Produit réduit chez les spectateurs');
