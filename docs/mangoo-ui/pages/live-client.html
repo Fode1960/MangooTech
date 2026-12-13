@@ -486,6 +486,16 @@ html.dark {
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
       { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
     ] };
+    // Remplace les identifiants statiques par des identifiants TURN Cloudflare
+    // courts dès que le backend les fournit ; conserve Metered en repli.
+    (function loadDynamicIceServers() {
+      fetch('/api/webrtc/ice-servers', { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then(function (data) {
+          if (data && Array.isArray(data.iceServers) && data.iceServers.length) RTC_CONFIG.iceServers = data.iceServers;
+        })
+        .catch(function () { /* conserve le repli Metered */ });
+    })();
     let screenStream = null;
     let cameraStream = null;
 

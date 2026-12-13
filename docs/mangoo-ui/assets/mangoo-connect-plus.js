@@ -831,12 +831,25 @@
     return Promise.reject(new Error('media indisponible'));
   }
 
+  // ICE servers dynamiques : STUN + TURN Cloudflare courts (repli Metered).
+  let ICE_SERVERS = [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+    { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
+  ];
+  function refreshIceServers() {
+    return fetch('/api/webrtc/ice-servers', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (data) {
+        if (data && Array.isArray(data.iceServers) && data.iceServers.length) ICE_SERVERS = data.iceServers;
+        return ICE_SERVERS;
+      })
+      .catch(function () { return ICE_SERVERS; });
+  }
+  refreshIceServers();
+
   function createPC() {
     var RTCPC = global.RTCPeerConnection || global.webkitRTCPeerConnection;
-    var pc = new RTCPC({ iceServers: [
-      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-      { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
-    ] });
+    var pc = new RTCPC({ iceServers: ICE_SERVERS });
     pc.onicecandidate = function (e) {
       if (e.candidate && callState.callId) {
         sendWS({ type: 'ice-candidate', callId: callState.callId, candidate: e.candidate });

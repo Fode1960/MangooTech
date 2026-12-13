@@ -243,6 +243,89 @@ let adminSeedCredentials = null; // identifiants générés (affichés une seule
 let httpsAvailable = false;      // true si cert.pem + key.pem présents
 let serverReady = false;         // true une fois le serveur HTTP démarré
 
+/* ------------------------------------------------------------------ *
+ *  TURN — Cloudflare Realtime (remplace Metered)
+ * ------------------------------------------------------------------ *
+ *  Le serveur génère des identifiants TURN courts côté backend via l'API
+ *  Cloudflare `generate-ice-servers`, puis les renvoie au navigateur. La clé
+ *  (TURN_KEY_ID) et son secret (TURN_API_TOKEN) restent côté serveur et ne
+ *  sont jamais exposés aux clients. Le secret n'est visible qu'à la création
+ *  de la clé : `npx cf realtime turn keys create --name production`.
+ *  Si les variables manquent, on retombe sur la config Metered historique
+ *  (transition) afin de ne jamais casser le live pendant le déploiement.
+ * ------------------------------------------------------------------ */
+const CLOUDFLARE_TURN_KEY_ID = String(process.env.TURN_KEY_ID || process.env.CLOUDFLARE_TURN_KEY_ID || '').trim();
+// `TURN_KEY_API_TOKEN` est le nom officiel Cloudflare ; on accepte aussi les
+// alias TURN_API_TOKEN / CLOUDFLARE_TURN_API_TOKEN pour rester souple.
+const CLOUDFLARE_TURN_API_TOKEN = String(process.env.TURN_KEY_API_TOKEN || process.env.TURN_API_TOKEN || process.env.CLOUDFLARE_TURN_API_TOKEN || '').trim();
+const CLOUDFLARE_TURN_API = 'https://rtc.live.cloudflare.com/v1/turn/keys';
+const TURN_TTL_SECONDS = 86400;          // validité des identifiants courts (24 h)
+const TURN_CACHE_MS = 30 * 60 * 1000;    // réutilisation de la réponse pendant 30 min
+
+// Fallback de transition : conserve le comportement actuel tant que la clé
+// Cloudflare n'est pas configurée (ou si l'appel à l'API échoue).
+const LEGACY_RTC_ICE_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
+];
+
+let turnCache = { at: 0, iceServers: null };
+
+// Cloudflare renvoie un port alternatif 53 (bloqué par les navigateurs) : on le
+// retire pour éviter les timeouts ICE chez le vendeur comme chez les spectateurs.
+function stripBlockedTurnUrls(iceServers) {
+  if (!Array.isArray(iceServers)) return iceServers;
+  return iceServers.map(function (srv) {
+    if (!srv || !Array.isArray(srv.urls)) return srv;
+    const urls = srv.urls.filter(function (u) { return typeof u === 'string' && !/:53(\?|$)/.test(u); });
+    return Object.assign({}, srv, { urls: urls });
+  }).filter(function (srv) { return !srv || !srv.urls || srv.urls.length; });
+}
+
+function generateIceServers(cb) {
+  if (!CLOUDFLARE_TURN_KEY_ID || !CLOUDFLARE_TURN_API_TOKEN) {
+    cb(new Error('TURN Cloudflare non configuré'));
+    return;
+  }
+  if (turnCache.iceServers && (Date.now() - turnCache.at) < TURN_CACHE_MS) {
+    cb(null, { iceServers: turnCache.iceServers });
+    return;
+  }
+  const url = CLOUDFLARE_TURN_API + '/' + encodeURIComponent(CLOUDFLARE_TURN_KEY_ID) + '/credentials/generate-ice-servers';
+  const body = JSON.stringify({ ttl: TURN_TTL_SECONDS });
+  const req = https.request(url, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + CLOUDFLARE_TURN_API_TOKEN,
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body)
+    },
+    timeout: 8000
+  }, function (res) {
+    let data = '';
+    res.on('data', function (c) { data += c; });
+    res.on('end', function () {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        try {
+          const parsed = JSON.parse(data);
+          const iceServers = stripBlockedTurnUrls(parsed && parsed.iceServers);
+          if (iceServers && iceServers.length) {
+            turnCache = { at: Date.now(), iceServers: iceServers };
+            cb(null, { iceServers: iceServers });
+          } else {
+            cb(new Error('Réponse Cloudflare TURN vide'));
+          }
+        } catch (e) { cb(e); }
+      } else {
+        cb(new Error('Cloudflare TURN HTTP ' + res.statusCode));
+      }
+    });
+  });
+  req.on('timeout', function () { req.destroy(new Error('timeout')); });
+  req.on('error', function (e) { cb(e); });
+  req.end(body);
+}
+
 // Canal de transfert de fichiers (pièces jointes)
 const MAX_FILE_SIZE = 50 * 1024 * 1024;   // 50 Mo max par fichier
 
@@ -5882,6 +5965,24 @@ function handleHttp(req, res) {
       if (status) { target.status = status; target.updatedAt = nowIso(); saveBoutiqueOrders(); }
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
+    });
+    return;
+  }
+  if (urlPath === '/api/webrtc/ice-servers' && req.method === 'GET') {
+    // Identifiants ICE dynamiques (STUN + TURN Cloudflare courts) consommés par
+    // le vendeur et les spectateurs du live avant chaque RTCPeerConnection.
+    // Endpoint volontairement accessible sans session : les spectateurs peuvent
+    // être des invités ; les identifiants expirent (TTL 24 h) et la clé reste
+    // révocable, ce qui limite le risque d'abus.
+    generateIceServers(function (err, data) {
+      if (err) {
+        console.warn('[TURN] repli Metered (transition) :', err.message);
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, source: 'fallback', iceServers: LEGACY_RTC_ICE_SERVERS }));
+        return;
+      }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, source: 'cloudflare', iceServers: data.iceServers }));
     });
     return;
   }
