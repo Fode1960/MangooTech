@@ -664,165 +664,9 @@ html.dark {
     </div>
     <script>lucide.createIcons();</script>
     <script>
-    (function () {
-      // Comportement de production des avis : réponse en ligne, modèles de
-      // réponse et relance. Les KPI (taux/temps de réponse) se mettent à jour.
-      var replyRate = 0;   // %
-      var replyTime = 0;   // min
-
-      function toast(msg) {
-        var t = document.getElementById('rev-toast');
-        if (!t) {
-          t = document.createElement('div');
-          t.id = 'rev-toast';
-          t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translate(-50%,16px);background:rgb(var(--mgt-foreground));color:rgb(var(--mgt-background));padding:12px 18px;border-radius:12px;font-size:14px;font-weight:600;font-family:var(--mgt-font-sans);z-index:9999;opacity:0;transition:all .25s ease;pointer-events:none;';
-          document.body.appendChild(t);
-        }
-        t.textContent = msg;
-        requestAnimationFrame(function () { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
-        clearTimeout(t._timer);
-        t._timer = setTimeout(function () { t.style.opacity = '0'; t.style.transform = 'translate(-50%,16px)'; }, 2400);
-      }
-
-      function refreshKpis() {
-        var r = document.getElementById('kpi-response-rate');
-        var tm = document.getElementById('kpi-response-time');
-        if (r) r.textContent = replyRate + ' %';
-        if (tm) tm.textContent = replyTime + ' min';
-      }
-
-      function openReply(btn) {
-        var actionRow = btn.parentNode;
-        var content = actionRow.parentNode;
-        if (content.querySelector('.js-reply-form')) return;
-        btn.style.display = 'none';
-        var form = document.createElement('div');
-        form.className = 'js-reply-form mt-2';
-        form.innerHTML =
-          '<textarea class="js-reply-text" data-autocorrect placeholder="Rédigez votre réponse..." style="width:100%;min-height:72px;padding:10px 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:13px;outline:none;resize:vertical;font-family:var(--mgt-font-sans);"></textarea>' +
-          '<div style="display:flex;gap:8px;margin-top:8px;">' +
-          '<button class="js-reply-cancel" style="flex:1;height:36px;border:1px solid rgb(var(--mgt-border));border-radius:9px;background:transparent;color:rgb(var(--mgt-foreground));font-size:13px;font-weight:600;cursor:pointer;">Annuler</button>' +
-          '<button class="js-reply-send" style="flex:1;height:36px;border:none;border-radius:9px;background:rgb(var(--mgt-primary));color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Envoyer</button></div>';
-        content.appendChild(form);
-        var text = form.querySelector('.js-reply-text');
-        text.focus();
-        form.querySelector('.js-reply-cancel').onclick = function () { form.remove(); btn.style.display = ''; };
-        form.querySelector('.js-reply-send').onclick = function () {
-          var val = text.value.trim();
-          if (!val) { text.focus(); return; }
-          saveReply(btn, actionRow, val);
-        };
-      }
-
-      function saveReply(btn, actionRow, val) {
-        // Repasse la ligne en disposition bloc (elle était en flex badge+bouton).
-        actionRow.className = '';
-        // Remplace la ligne d'action (badge + bouton) par le bloc réponse + badge Répondu.
-        actionRow.innerHTML =
-          '<div class="rounded-lg p-3 mb-2" style="background:rgb(var(--mgt-muted));">' +
-          '<p class="text-xs font-medium text-[rgb(var(--mgt-foreground))] mb-0.5">Votre réponse</p>' +
-          '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + val.replace(/</g, '&lt;') + '</p></div>' +
-          '<span class="js-status-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-700))]" data-status="replied"><i data-lucide="check" class="w-3 h-3"></i> Répondu</span>';
-        replyRate = Math.min(100, replyRate + 1);
-        replyTime = Math.max(1, replyTime - 2);
-        refreshKpis();
-        lucide.createIcons();
-        toast('Réponse publiée.');
-        // Met à jour le statut de la carte pour rester cohérent avec le filtre
-        var card = actionRow.closest('[data-review-status]');
-        if (card) card.setAttribute('data-review-status', 'replied');
-      }
-
-      document.querySelectorAll('.js-reply-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () { openReply(btn); });
-      });
-
-      document.querySelectorAll('.js-template-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var txt = btn.getAttribute('data-template') || '';
-          // Ouvre la première réponse en attente et pré-remplit le modèle.
-          var firstReply = document.querySelector('.js-reply-btn');
-          if (firstReply) {
-            openReply(firstReply);
-            var ta = document.querySelector('.js-reply-text');
-            if (ta) { ta.value = txt; ta.focus(); }
-            toast('Modèle inséré dans la réponse.');
-          } else {
-            toast('Tous les avis ont déjà reçu une réponse.');
-          }
-        });
-      });
-
-      var reminder = document.getElementById('btn-send-reminder');
-      var reminderModal = document.getElementById('reminder-modal');
-      var reminderCountEl = document.getElementById('reminder-count');
-      var reminderMsg = document.getElementById('reminder-message');
-      var reminderConfirm = document.getElementById('reminder-confirm');
-      var reminderCancel = document.getElementById('reminder-cancel');
-
-      // Nombre simulé de clients n'ayant pas encore laissé d'avis.
-      var clientsSansAvis = 0;
-
-      function openReminder() {
-        reminderCountEl.textContent = clientsSansAvis + ' clients n\'ont pas encore laissé d\'avis.';
-        reminderMsg.value = '';
-        reminderConfirm.disabled = false;
-        reminderConfirm.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Confirmer l\'envoi</span>';
-        reminderModal.classList.remove('hidden');
-        reminderModal.classList.add('flex');
-        lucide.createIcons();
-        reminderMsg.focus();
-      }
-
-      function closeReminder() {
-        reminderModal.classList.add('hidden');
-        reminderModal.classList.remove('flex');
-      }
-
-      if (reminder) reminder.addEventListener('click', openReminder);
-      if (reminderCancel) reminderCancel.addEventListener('click', closeReminder);
-      var reminderBackdrop = reminderModal.querySelector('[data-close-reminder]');
-      if (reminderBackdrop) reminderBackdrop.addEventListener('click', closeReminder);
-
-      if (reminderConfirm) {
-        reminderConfirm.addEventListener('click', function () {
-          reminderConfirm.disabled = true;
-          reminderConfirm.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span><span>Envoi en cours…</span>';
-          setTimeout(function () {
-            reminderConfirm.disabled = false;
-            reminderConfirm.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Confirmer l\'envoi</span>';
-            closeReminder();
-            lucide.createIcons();
-            toast('Relance envoyée à ' + clientsSansAvis + ' clients.');
-          }, 1400);
-        });
-      }
-
-      // Fermeture de la modale avec la touche Échap.
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') closeReminder();
-      });
-
-      // Filtre des avis par statut (Tous / À répondre / Répondu)
-      var filterBtns = document.querySelectorAll('.review-filter-btn');
-      var reviewCards = document.querySelectorAll('#review-list > [data-review-status]');
-      function applyReviewFilter(filter) {
-        reviewCards.forEach(function (card) {
-          var status = card.getAttribute('data-review-status');
-          card.style.display = (filter === 'all' || status === filter) ? '' : 'none';
-        });
-        filterBtns.forEach(function (b) {
-          var active = b.getAttribute('data-filter') === filter;
-          b.className = 'review-filter-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ' +
-            (active
-              ? 'font-semibold bg-[rgb(var(--mgt-primary))] text-white'
-              : 'font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))]');
-        });
-      }
-      filterBtns.forEach(function (b) {
-        b.addEventListener('click', function () { applyReviewFilter(b.getAttribute('data-filter')); });
-      });
-    })();
+    // La réponse aux avis, les modèles de réponse et la relance sont désormais
+    // gérés dans le script principal en bas de page, une fois la config vendeur
+    // chargée : ils envoient réellement au serveur et reflètent les vrais avis.
     </script>
 
     <style>
@@ -860,12 +704,15 @@ html.dark {
 (function () {
   function q(id) { return document.getElementById(id); }
 
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
   function formatDate(iso) {
     if (!iso) return '';
     try {
       var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
       var months = ['Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aout', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+      return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() + ', ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     } catch (e) { return ''; }
   }
 
@@ -883,22 +730,63 @@ html.dark {
     return s;
   }
 
-  function renderReviews(config) {
+  function toast(msg) {
+    var t = document.getElementById('rev-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'rev-toast';
+      t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translate(-50%,16px);background:rgb(var(--mgt-foreground));color:rgb(var(--mgt-background));padding:12px 18px;border-radius:12px;font-size:14px;font-weight:600;font-family:var(--mgt-font-sans);z-index:9999;opacity:0;transition:all .25s ease;pointer-events:none;';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    requestAnimationFrame(function () { t.style.opacity = '1'; t.style.transform = 'translate(-50%,0)'; });
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.style.opacity = '0'; t.style.transform = 'translate(-50%,16px)'; }, 2600);
+  }
+
+  var config = {};
+  var orders = [];
+
+  function postVendorConfig(body) {
+    var vid = (window.MangooVendorConfig && window.MangooVendorConfig.vendorId) ? window.MangooVendorConfig.vendorId() : '';
+    body = body || {};
+    body.vendorId = body.vendorId || vid || '';
+    return fetch('/api/vendor-config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function fetchOrders() {
+    return new Promise(function (resolve) {
+      if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+        window.MangooVendor.fetchServerOrders(function (res) {
+          orders = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+          resolve();
+        });
+      } else {
+        fetch('/api/orders', { headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('mgt_token') || '') } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { orders = (d && Array.isArray(d.orders)) ? d.orders : []; resolve(); })
+          .catch(function () { resolve(); });
+      }
+    });
+  }
+
+  function renderReviews(cfg) {
     var list = q('review-list');
     if (!list) return;
-    var reviews = Array.isArray(config.reviews) ? config.reviews : null;
-    var count = Number(config.ratingCount) || 0;
+    var reviews = Array.isArray(cfg.reviews) ? cfg.reviews : null;
+    var count = Number(cfg.ratingCount) || 0;
 
-    // Compatibilité : les notes enregistrées AVANT cette version ne conservaient
-    // qu'un total (pas d'avis individuels). On synthétise une entrée représentative
-    // pour ne pas afficher « Aucun avis » alors qu'une note existe déjà.
     if ((!reviews || !reviews.length) && count > 0) {
       reviews = [{
         id: 'legacy',
         clientName: 'Client',
-        rating: Number(config.rating) || 0,
+        rating: Number(cfg.rating) || 0,
         comment: '',
-        createdAt: config.updatedAt || null
+        createdAt: cfg.updatedAt || null
       }];
     }
 
@@ -915,36 +803,69 @@ html.dark {
 
     var html = '';
     reviews.forEach(function (rv) {
+      var id = String(rv.id || '');
       var name = String(rv.clientName || 'Client');
       var rating = Number(rv.rating) || 0;
       var comment = String(rv.comment || '').trim();
       var date = formatDate(rv.createdAt);
-      html +=
-        '<div class="rounded-xl border border-[rgb(var(--mgt-border))] p-4">' +
-          '<div class="flex items-start justify-between gap-3">' +
-            '<div class="flex items-center gap-3">' +
-              '<div class="flex items-center justify-center w-9 h-9 rounded-full bg-[rgb(var(--mgt-accent-50))] text-[rgb(var(--mgt-accent))] font-semibold text-sm">' + esc(name.charAt(0).toUpperCase()) + '</div>' +
-              '<div>' +
-                '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + esc(name) + '</p>' +
-                '<div class="flex items-center gap-1 mt-0.5">' + starsHTML(rating) + '</div>' +
-              '</div>' +
+      var reply = String(rv.reply || '').trim();
+      var replied = !!reply;
+      var status = replied ? 'replied' : 'pending';
+      var legacy = id === 'legacy';
+
+      html += '<div class="rounded-xl border border-[rgb(var(--mgt-border))] p-4" data-review-id="' + esc(id) + '" data-review-status="' + status + '">' +
+        '<div class="flex items-start justify-between gap-3">' +
+          '<div class="flex items-center gap-3">' +
+            '<div class="flex items-center justify-center w-9 h-9 rounded-full bg-[rgb(var(--mgt-accent-50))] text-[rgb(var(--mgt-accent))] font-semibold text-sm">' + esc(name.charAt(0).toUpperCase()) + '</div>' +
+            '<div>' +
+              '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + esc(name) + '</p>' +
+              '<div class="flex items-center gap-1 mt-0.5">' + starsHTML(rating) + '</div>' +
             '</div>' +
-            '<span class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + esc(date) + '</span>' +
           '</div>' +
-          (comment ? '<p class="text-sm text-[rgb(var(--mgt-foreground))] mt-3">' + esc(comment) + '</p>' : '') +
+          '<span class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + esc(date) + '</span>' +
+        '</div>' +
+        (comment ? '<p class="text-sm text-[rgb(var(--mgt-foreground))] mt-3">' + esc(comment) + '</p>' : '');
+
+      if (replied) {
+        html += '<div class="mt-3 rounded-lg p-3" style="background:rgb(var(--mgt-muted));">' +
+          '<p class="text-xs font-medium text-[rgb(var(--mgt-foreground))] mb-0.5">Votre réponse</p>' +
+          '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + esc(reply) + '</p>' +
         '</div>';
+      } else if (!legacy) {
+        html += '<div class="js-review-actions mt-3 flex items-center gap-2">' +
+          '<button class="js-reply-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-primary))] text-white" data-review-id="' + esc(id) + '"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> Répondre</button>' +
+          '<span class="text-xs text-[rgb(var(--mgt-muted-foreground))]">En attente de réponse</span>' +
+        '</div>';
+      }
+
+      html += '</div>';
     });
 
     list.innerHTML = html;
     if (window.lucide) window.lucide.createIcons();
+    refreshReplyKpis(reviews);
   }
 
-  function renderDistribution(config) {
-    var dist = (config && config.ratingDistribution) || null;
-    var count = Number(config.ratingCount) || 0;
-    var rating = Number(config.rating) || 0;
+  function refreshReplyKpis(reviews) {
+    var arr = reviews || [];
+    var replied = arr.filter(function (r) { return r && r.reply; }).length;
+    var rate = arr.length ? Math.round((replied / arr.length) * 100) : 0;
+    var times = arr.filter(function (r) { return r && r.reply && r.createdAt && r.repliedAt; }).map(function (r) {
+      var d = Date.parse(r.repliedAt) - Date.parse(r.createdAt);
+      return d > 0 ? d : 0;
+    });
+    var avgMin = times.length ? Math.max(1, Math.round((times.reduce(function (a, b) { return a + b; }, 0) / times.length) / 60000)) : 0;
+    var rateEl = q('kpi-response-rate');
+    var timeEl = q('kpi-response-time');
+    if (rateEl) rateEl.textContent = rate + ' %';
+    if (timeEl) timeEl.textContent = avgMin + ' min';
+  }
 
-    // Compatibilité pour l'unique note pré-existante (sans répartition stockée).
+  function renderDistribution(cfg) {
+    var dist = (cfg && cfg.ratingDistribution) || null;
+    var count = Number(cfg.ratingCount) || 0;
+    var rating = Number(cfg.rating) || 0;
+
     if (!dist && count === 1 && rating >= 1 && rating <= 5) {
       dist = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
       dist[String(Math.round(rating))] = 1;
@@ -982,9 +903,9 @@ html.dark {
     }
   }
 
-  function hydrate(config) {
-    var rating = (config.rating != null) ? Number(config.rating) : null;
-    var count = Number(config.ratingCount) || 0;
+  function hydrate(cfg) {
+    var rating = (cfg.rating != null) ? Number(cfg.rating) : null;
+    var count = Number(cfg.ratingCount) || 0;
 
     var badge = q('kpi-avg-badge');
     if (badge) badge.textContent = 'Note moyenne ' + (rating != null ? (rating + '/5') : '—');
@@ -1000,8 +921,183 @@ html.dark {
       ratingEls[i].textContent = (rating != null) ? String(rating) : '—';
     }
 
-    renderDistribution(config);
-    renderReviews(config);
+    renderDistribution(cfg);
+    renderReviews(cfg);
+  }
+
+  // ---- Réponse aux avis : formulaire inline + envoi réel au serveur ----
+  function openReplyForm(reviewId, prefill) {
+    var card = document.querySelector('#review-list [data-review-id="' + reviewId + '"]');
+    if (!card) return;
+    if (card.querySelector('.js-reply-form')) {
+      var ta = card.querySelector('.js-reply-text');
+      if (ta && prefill != null) { ta.value = prefill; ta.focus(); }
+      return;
+    }
+    var form = document.createElement('div');
+    form.className = 'js-reply-form mt-3';
+    form.innerHTML =
+      '<textarea class="js-reply-text" data-autocorrect placeholder="Rédigez votre réponse..." style="width:100%;min-height:72px;padding:10px 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:13px;outline:none;resize:vertical;font-family:var(--mgt-font-sans);">' + (prefill != null ? esc(prefill) : '') + '</textarea>' +
+      '<div style="display:flex;gap:8px;margin-top:8px;">' +
+      '<button class="js-reply-cancel" style="flex:1;height:36px;border:1px solid rgb(var(--mgt-border));border-radius:9px;background:transparent;color:rgb(var(--mgt-foreground));font-size:13px;font-weight:600;cursor:pointer;">Annuler</button>' +
+      '<button class="js-reply-send" style="flex:1;height:36px;border:none;border-radius:9px;background:rgb(var(--mgt-primary));color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Envoyer</button></div>';
+    card.appendChild(form);
+    var text = form.querySelector('.js-reply-text');
+    text.focus();
+  }
+
+  function submitReply(reviewId, val, card) {
+    postVendorConfig({ action: 'review-reply', reviewId: reviewId, reply: val }).then(function (res) {
+      if (res && res.ok) {
+        // Recharge la config pour refléter l'état réel persisté.
+        reload();
+        toast(res.notified ? 'Réponse publiée et envoyée au client.' : 'Réponse publiée. Le client la verra sur votre fiche boutique.');
+      } else {
+        toast((res && res.error) || 'Impossible de publier la réponse.');
+        if (card) { var f = card.querySelector('.js-reply-form'); if (f) f.remove(); }
+      }
+    }).catch(function () {
+      toast('Erreur réseau, réessayez.');
+    });
+  }
+
+  document.getElementById('review-list').addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('.js-reply-btn') : null;
+    if (btn) {
+      openReplyForm(btn.getAttribute('data-review-id'));
+      return;
+    }
+    var cancel = e.target && e.target.closest ? e.target.closest('.js-reply-cancel') : null;
+    if (cancel) {
+      var card = cancel.closest('[data-review-id]');
+      var f = cancel.closest('.js-reply-form');
+      if (f) f.remove();
+      return;
+    }
+    var send = e.target && e.target.closest ? e.target.closest('.js-reply-send') : null;
+    if (send) {
+      var c2 = send.closest('[data-review-id]');
+      var form = send.closest('.js-reply-form');
+      var ta = form ? form.querySelector('.js-reply-text') : null;
+      var val = ta ? ta.value.trim() : '';
+      if (!val) { if (ta) ta.focus(); return; }
+      submitReply(c2.getAttribute('data-review-id'), val, c2);
+    }
+  });
+
+  // ---- Modèles de réponse : pré-remplissent la réponse du premier avis en attente ----
+  document.querySelectorAll('.js-template-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var txt = btn.getAttribute('data-template') || '';
+      var pending = document.querySelector('#review-list [data-review-status="pending"]');
+      if (pending) {
+        openReplyForm(pending.getAttribute('data-review-id'), txt);
+        toast('Modèle inséré. Cliquez sur « Envoyer » pour le publier au client.');
+      } else {
+        toast('Tous les avis ont déjà reçu une réponse.');
+      }
+    });
+  });
+
+  // ---- Filtre des avis ----
+  var filterBtns = document.querySelectorAll('.review-filter-btn');
+  function applyReviewFilter(filter) {
+    var cards = document.querySelectorAll('#review-list > [data-review-status]');
+    cards.forEach(function (card) {
+      var status = card.getAttribute('data-review-status');
+      card.style.display = (filter === 'all' || status === filter) ? '' : 'none';
+    });
+    filterBtns.forEach(function (b) {
+      var active = b.getAttribute('data-filter') === filter;
+      b.className = 'review-filter-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-colors ' +
+        (active
+          ? 'font-semibold bg-[rgb(var(--mgt-primary))] text-white'
+          : 'font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))]');
+    });
+  }
+  filterBtns.forEach(function (b) {
+    b.addEventListener('click', function () { applyReviewFilter(b.getAttribute('data-filter')); });
+  });
+
+  // ---- Relance « Invitez vos clients à laisser un avis » ----
+  function clientsSansAvis() {
+    var reviews = Array.isArray(config.reviews) ? config.reviews : [];
+    var reviewedIds = {}, reviewedNames = {};
+    reviews.forEach(function (r) {
+      if (r.clientId) reviewedIds[String(r.clientId).trim().toLowerCase()] = true;
+      if (r.clientName) reviewedNames[String(r.clientName).trim().toLowerCase()] = true;
+    });
+    var seen = {}, n = 0;
+    orders.forEach(function (o) {
+      var cid = String(o.clientId || '').trim().toLowerCase();
+      var cname = String(o.clientName || '').trim().toLowerCase();
+      var key = cid || ('name:' + cname);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      var already = (cid && reviewedIds[cid]) || (cname && reviewedNames[cname]);
+      if (!already) n++;
+    });
+    return n;
+  }
+
+  var reminder = q('btn-send-reminder');
+  var reminderModal = q('reminder-modal');
+  var reminderCountEl = q('reminder-count');
+  var reminderMsg = q('reminder-message');
+  var reminderConfirm = q('reminder-confirm');
+  var reminderCancel = q('reminder-cancel');
+
+  function openReminder() {
+    var n = clientsSansAvis();
+    reminderCountEl.textContent = n + ' client' + (n > 1 ? 's' : '') + ' ayant déjà commandé n\'ont pas encore laissé d\'avis.';
+    reminderMsg.value = '';
+    reminderConfirm.disabled = false;
+    reminderConfirm.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Confirmer l\'envoi</span>';
+    reminderModal.classList.remove('hidden');
+    reminderModal.classList.add('flex');
+    lucide.createIcons();
+    reminderMsg.focus();
+  }
+  function closeReminder() {
+    reminderModal.classList.add('hidden');
+    reminderModal.classList.remove('flex');
+  }
+  if (reminder) reminder.addEventListener('click', openReminder);
+  if (reminderCancel) reminderCancel.addEventListener('click', closeReminder);
+  var reminderBackdrop = reminderModal ? reminderModal.querySelector('[data-close-reminder]') : null;
+  if (reminderBackdrop) reminderBackdrop.addEventListener('click', closeReminder);
+
+  if (reminderConfirm) {
+    reminderConfirm.addEventListener('click', function () {
+      reminderConfirm.disabled = true;
+      reminderConfirm.innerHTML = '<span class="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span><span>Envoi en cours…</span>';
+      postVendorConfig({ action: 'remind-reviews', message: reminderMsg.value }).then(function (res) {
+        reminderConfirm.disabled = false;
+        reminderConfirm.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Confirmer l\'envoi</span>';
+        closeReminder();
+        lucide.createIcons();
+        if (res && res.ok) {
+          toast('Relance envoyée à ' + res.sent + ' client' + (res.sent > 1 ? 's' : '') + (res.total ? (' (sur ' + res.total + ' sans avis)') : '') + '.');
+        } else {
+          toast((res && res.error) || 'Envoi impossible.');
+        }
+      }).catch(function () {
+        reminderConfirm.disabled = false;
+        reminderConfirm.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i><span>Confirmer l\'envoi</span>';
+        toast('Erreur réseau, réessayez.');
+      });
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeReminder();
+  });
+
+  function reload() {
+    window.MangooVendorConfig.get().then(function (res) {
+      config = (res && res.config) || {};
+      hydrate(config);
+    }).catch(function () {});
   }
 
   function load() {
@@ -1009,8 +1105,9 @@ html.dark {
       setTimeout(load, 120);
       return;
     }
-    window.MangooVendorConfig.get().then(function (res) {
-      hydrate((res && res.config) || {});
+    Promise.all([window.MangooVendorConfig.get(), fetchOrders()]).then(function (res) {
+      config = (res[0] && res[0].config) || {};
+      hydrate(config);
     }).catch(function () { /* laisse les valeurs par défaut */ });
   }
 

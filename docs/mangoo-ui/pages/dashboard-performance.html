@@ -592,7 +592,7 @@ html.dark {
   //   - commandes / CA / panier moyen  → GET /api/orders (commandes boutique + live)
   //   - avis reçus                      → vendor-config (reviews / ratingCount)
   //   - appels reçus                    → GET /api/calls
-  //   - vues & clics                    → vendor-config (découverte : impressions/clics)
+  //   - vues & clics                    → vendor-config (analytics : views/clicks + buckets quotidiens)
   // La période (7/30/90 j) filtre commandes, appels et avis par date.
   var periods = { '7': '7 derniers jours', '30': '30 derniers jours', '90': '90 derniers jours' };
   var currentPeriod = '30';
@@ -677,6 +677,23 @@ html.dark {
     return Number(config.ratingCount) || 0;
   }
 
+  function sumByDay(buckets, days) {
+    if (!buckets) return 0;
+    var cutoffKey = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+    var sum = 0;
+    Object.keys(buckets).forEach(function (day) {
+      if (day >= cutoffKey) sum += Number(buckets[day]) || 0;
+    });
+    return sum;
+  }
+
+  function viewsClicks(days) {
+    var a = config.analytics || {};
+    var vues = a.viewsByDay ? sumByDay(a.viewsByDay, days) : (Number(a.views) || 0);
+    var clics = a.clicksByDay ? sumByDay(a.clicksByDay, days) : (Number(a.clicks) || 0);
+    return { vues: vues, clics: clics };
+  }
+
   function renderChart(vues, conversions) {
     var chart = document.getElementById('perf-chart');
     if (!chart) return;
@@ -704,8 +721,9 @@ html.dark {
     var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inPeriod(c.at, days); }).length;
     var avis = reviewsInPeriod(days);
 
-    var vues = Number(config.decouverte && config.decouverte.impressions) || Number(config.rapports && config.rapports.views) || 0;
-    var clics = Number(config.decouverte && config.decouverte.clics) || 0;
+    var vc = viewsClicks(days);
+    var vues = vc.vues;
+    var clics = vc.clics;
     var conversion = vues > 0 ? Math.round((commandes / vues) * 1000) / 10 : 0;
 
     setText('kpi-vues', num(vues));
@@ -740,8 +758,9 @@ html.dark {
       var ca = orders.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
       var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inPeriod(c.at, days); }).length;
       var lines = ['Indicateur;Valeur'];
-      lines.push('Vues du profil;' + (Number(config.decouverte && config.decouverte.impressions) || 0));
-      lines.push('Clics;' + (Number(config.decouverte && config.decouverte.clics) || 0));
+      var vc = viewsClicks(days);
+      lines.push('Vues du profil;' + vc.vues);
+      lines.push('Clics;' + vc.clics);
       lines.push('Appels reçus;' + appels);
       lines.push('Commandes;' + orders.length);
       lines.push('Chiffre d\'affaires (FCFA);' + ca);

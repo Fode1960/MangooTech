@@ -639,6 +639,7 @@ html.dark {
                 <h3 class="h3 mb-1" id="reviews-empty-title" style="color: rgb(var(--mgt-foreground));">Aucun avis publié pour le moment</h3>
                 <p class="caption" id="reviews-empty-text" style="color: rgb(var(--mgt-muted-foreground));">Les avis clients apparaîtront ici dès leur publication.</p>
               </div>
+              <div id="reviews-list" class="flex flex-col gap-4"></div>
             </div>
           </div>
         </div>
@@ -1863,12 +1864,25 @@ window.__mgtInitBoutique = function () {
     city: 'Paris'
   };
 
+  function trackVendor(kind, clickType) {
+    try {
+      fetch('/api/vendor-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'track', vendorId: vendorId, track: kind, clickType: clickType || '' })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   var chat = document.getElementById('btn-chat');
   var call = document.getElementById('btn-call');
   var itin = document.getElementById('btn-itinerary');
-  if (chat) chat.addEventListener('click', function () { MangooConnect.chat(window._mcpVendor); });
-  if (call) call.addEventListener('click', function () { MangooConnect.call(window._mcpVendor); });
-  if (itin) itin.addEventListener('click', function () { MangooConnect.navigate(window._mcpVendor); });
+  if (chat) chat.addEventListener('click', function () { trackVendor('click', 'chat'); MangooConnect.chat(window._mcpVendor); });
+  if (call) call.addEventListener('click', function () { trackVendor('click', 'call'); MangooConnect.call(window._mcpVendor); });
+  if (itin) itin.addEventListener('click', function () { trackVendor('click', 'itinerary'); MangooConnect.navigate(window._mcpVendor); });
+
+  // Comptabilise une vue réelle du profil boutique (alimente « Performance »).
+  trackVendor('view');
 
   if (window.MangooExpress) {
     var commander = document.getElementById('btn-commander');
@@ -1885,6 +1899,54 @@ window.__mgtInitBoutique = function () {
   }
   function setIconName(el, name) {
     if (el && name) el.setAttribute('data-lucide', name);
+  }
+  function esc(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function formatReviewDate(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear() + ' à ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    } catch (e) { return ''; }
+  }
+  function starRow(rating) {
+    var html = '';
+    for (var i = 1; i <= 5; i++) {
+      var on = i <= rating;
+      html += '<i data-lucide="star" class="h-4 w-4" style="color: ' + (on ? 'rgb(var(--mgt-accent))' : 'rgb(var(--mgt-border))') + ';' + (on ? ' fill: currentColor;' : '') + '"></i>';
+    }
+    return html;
+  }
+  function renderReviews(reviews) {
+    var listEl = document.getElementById('reviews-list');
+    if (!listEl) return;
+    reviews = Array.isArray(reviews) ? reviews : [];
+    listEl.innerHTML = '';
+    reviews.forEach(function (r) {
+      if (!r || !r.id) return;
+      var stars = starRow(Number(r.rating) || 0);
+      var comment = (r.comment && String(r.comment).trim()) ? '<p class="text-sm mt-2" style="color: rgb(var(--mgt-foreground));">' + esc(r.comment) + '</p>' : '';
+      var reply = (r.reply && String(r.reply).trim())
+        ? '<div class="mt-3 rounded-lg p-3" style="background-color: rgb(var(--mgt-muted)); border-radius: var(--mgt-radius-sm);">' +
+            '<p class="text-xs font-semibold mb-1" style="color: rgb(var(--mgt-muted-foreground));">Réponse du vendeur</p>' +
+            '<p class="text-sm" style="color: rgb(var(--mgt-foreground));">' + esc(r.reply) + '</p>' +
+          '</div>'
+        : '';
+      listEl.innerHTML += '<div class="rounded-lg border p-4" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm);">' +
+        '<div class="flex items-center justify-between gap-3">' +
+          '<span class="text-sm font-semibold" style="color: rgb(var(--mgt-foreground));">' + esc(r.clientName || 'Client') + '</span>' +
+          '<span class="text-xs" style="color: rgb(var(--mgt-muted-foreground));">' + esc(formatReviewDate(r.createdAt)) + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-1 mt-1">' + stars + '</div>' +
+        comment + reply +
+      '</div>';
+    });
+    if (window.lucide) window.lucide.createIcons();
   }
   function categoryMeta(category) {
     var map = {
@@ -2114,6 +2176,7 @@ window.__mgtInitBoutique = function () {
       var rvCountEl = document.getElementById('vendor-reviews-count');
       if (rvCountEl) rvCountEl.textContent = String(currentRatingCount);
       renderRating();
+      renderReviews(c.reviews);
       var cfgLogo = p.logo || p.cover;
       if (cfgLogo) {
         var cfgAvatarImg = document.getElementById('vendor-avatar-img');

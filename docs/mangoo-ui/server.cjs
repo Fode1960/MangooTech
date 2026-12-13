@@ -8119,6 +8119,65 @@ function handleHttp(req, res) {
     return;
   }
 
+  // ---------------------------------------------------------------------------
+  //  Avis clients — réponse du vendeur, relance réelle, suivi d'audience (Performance)
+  // ---------------------------------------------------------------------------
+
+  // Incrémente un compteur d'audience réel (vues / clics) dans vendor-config,
+  // avec répartition journalière pour permettre le filtrage 7/30/90 jours.
+  // Les compteurs sont stockés sous `analytics`, une section jamais écrasée par
+  // sanitizeVendorConfig (contrairement aux valeurs de démo `decouverte`).
+  function bumpVendorAnalytics(vendorId, field, type) {
+    const doc = vendorConfigFor(vendorId);
+    if (!doc) return;
+    const a = doc.analytics || (doc.analytics = {});
+    a[field] = (Number(a[field]) || 0) + 1;
+    if (type) {
+      a.clickTypes = a.clickTypes || {};
+      a.clickTypes[type] = (Number(a.clickTypes[type]) || 0) + 1;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const bucketKey = field === 'views' ? 'viewsByDay' : 'clicksByDay';
+    a[bucketKey] = a[bucketKey] || {};
+    a[bucketKey][day] = (Number(a[bucketKey][day]) || 0) + 1;
+    doc.updatedAt = nowIso();
+    saveVendorConfig();
+  }
+
+  // Envoie un message in-app (et une notification push si le destinataire n'est
+  // pas sur sa messagerie) d'un vendeur vers un client, via le même canal que la
+  // messagerie du Dashboard. Utilisé par la relance « Invitez vos clients à
+  // laisser un avis » pour que le client reçoive réellement le message.
+  function sendVendorMessage(vendorId, vendorName, toClientId, text) {
+    const from = canonicalRoutingId(vendorId);
+    const to = canonicalRoutingId(toClientId);
+    if (!from || !to || from === to || !text) return false;
+    const entry = {
+      msgId: rand(),
+      convId: convKey(from, to),
+      from: from,
+      to: to,
+      text: String(text).slice(0, 4000),
+      sentAt: nowIso()
+    };
+    chatLog.push(entry);
+    saveChatLog();
+    broadcastToPeer(to, {
+      type: 'chat-new', msgId: entry.msgId, convId: entry.convId,
+      from: from, fromName: vendorName, text: entry.text, sentAt: entry.sentAt
+    });
+    if (!isOnMessaging(to)) {
+      sendPush(to, {
+        title: vendorName || 'Nouveau message',
+        body: entry.text.slice(0, 200),
+        url: pushLandingUrl({ routingId: to, kind: 'message', from: from, fromName: vendorName, convId: entry.convId }),
+        tag: 'msg-' + entry.msgId,
+        data: { kind: 'message', from: from, fromName: vendorName, convId: entry.convId }
+      });
+    }
+    return true;
+  }
+
   if (urlPath === '/api/vendor-config') {
     if (req.method === 'GET') {
       // Résout le vendeur depuis le paramètre explicite, puis depuis la session
@@ -8218,6 +8277,98 @@ function handleHttp(req, res) {
           saveVendorConfig();
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: true, rating: avg, ratingCount: r.count }));
+          return;
+        }
+        if (action === 'review-reply') {
+          const reviewId = String(body.reviewId || '').trim();
+          const reply = String(body.reply || '').trim().slice(0, 2000);
+          if (!reviewId || !reply) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Avis ou réponse manquant.' }));
+            return;
+          }
+          const reviews = Array.isArray(doc.reviews) ? doc.reviews : (doc.reviews = []);
+          const review = reviews.find(function (r) { return r && String(r.id) === reviewId; });
+          if (!review) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Avis introuvable.' }));
+            return;
+          }
+          review.reply = reply;
+          review.repliedAt = nowIso();
+          doc.updatedAt = nowIso();
+          saveVendorConfig();
+
+          // Notifie le client (quand il est identifié) que sa note a reçu une
+          // réponse : il la recevra dans sa messagerie et par notification push.
+          const vendorName = (doc && (doc.vendorName || (doc.profile && doc.profile.enseigne))) || 'Votre boutique';
+          let notified = false;
+          if (review.clientId) {
+            notified = sendVendorMessage(vendor, vendorName, review.clientId,
+              'Votre avis a reçu une réponse de ' + vendorName + ' : ' + reply);
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, review: review, notified: notified }));
+          return;
+        }
+        if (action === 'remind-reviews') {
+          const message = String(body.message || '').trim();
+          const defaultMsg = 'Bonjour ! Merci pour votre récente commande chez nous. Votre avis nous aiderait beaucoup : laissez-nous une note en quelques secondes.';
+          const text = (message || defaultMsg).slice(0, 4000);
+          const vendorName = (doc && (doc.vendorName || (doc.profile && doc.profile.enseigne))) || 'Votre boutique';
+
+          // Avis déjà déposés, indexés par identifiant et par nom (les commandes
+          // peuvent ne pas conserver un identifiant client).
+          const reviews = Array.isArray(doc.reviews) ? doc.reviews : [];
+          const reviewedIds = {};
+          const reviewedNames = {};
+          reviews.forEach(function (r) {
+            if (r && r.clientId) reviewedIds[canonicalRoutingId(r.clientId)] = true;
+            if (r && r.clientName) reviewedNames[String(r.clientName).trim().toLowerCase()] = true;
+          });
+
+          // Clients réels ayant commandé chez ce vendeur et n'ayant pas encore noté.
+          const seen = {};
+          const clients = [];
+          boutiqueOrders
+            .filter(function (o) { return o && canonicalRoutingId(o.vendorId) === vendor; })
+            .forEach(function (o) {
+              const cid = canonicalRoutingId(o.clientId);
+              const cname = String(o.clientName || '').trim();
+              const key = cid || ('name:' + cname.toLowerCase());
+              if (!key || seen[key]) return;
+              seen[key] = true;
+              const alreadyReviewed = (cid && reviewedIds[cid]) || (cname && reviewedNames[cname.toLowerCase()]);
+              if (alreadyReviewed) return;
+              clients.push({ clientId: o.clientId || '', clientName: cname || 'Client' });
+            });
+
+          let sent = 0;
+          clients.forEach(function (c) {
+            if (c.clientId && sendVendorMessage(vendor, vendorName, c.clientId, text)) sent++;
+          });
+
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, total: clients.length, sent: sent, message: text }));
+          return;
+        }
+        if (action === 'track') {
+          const track = String(body.track || body.type || 'view');
+          if (track === 'view' || track === 'views' || track === 'impression') {
+            bumpVendorAnalytics(vendor, 'views');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          if (track === 'click' || track === 'clic') {
+            bumpVendorAnalytics(vendor, 'clicks', String(body.clickType || body.subtype || ''));
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'type de suivi inconnu' }));
           return;
         }
         if (action === 'set-plan' && body.plan) {
