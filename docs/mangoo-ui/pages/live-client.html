@@ -978,7 +978,9 @@ html.dark {
           };
           callPc.ontrack = function (e) {
             var audio = $('call-remote-audio');
-            if (audio && e.streams && e.streams[0]) audio.srcObject = e.streams[0];
+            if (!audio) return;
+            audio.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+            audio.play().catch(function () {});
           };
           stream.getTracks().forEach(function (t) { callPc.addTrack(t, stream); });
           callPc.createOffer()
@@ -1202,7 +1204,7 @@ html.dark {
   <!-- ===== OVERLAY PRODUIT PLEIN ÉCRAN ===== -->
   <div id="product-fullscreen" class="hidden fixed inset-0 z-[998] bg-black flex flex-col" style="display:none">
     <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
-      <img id="product-fullscreen-image" src="" alt="" class="w-full h-full object-cover">
+      <img id="product-fullscreen-image" src="" alt="" class="w-full h-full object-contain">
       <button id="btn-product-minimize" class="absolute top-4 right-4 flex items-center gap-2 h-11 px-4 rounded-full bg-black/70 text-white text-sm font-bold border border-white/40 shadow-lg backdrop-blur-md active:scale-90 transition-transform" aria-label="Réduire">
         <i data-lucide="chevron-down" class="w-5 h-5"></i>
         Réduire

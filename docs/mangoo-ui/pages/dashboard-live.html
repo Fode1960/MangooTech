@@ -1404,7 +1404,9 @@ html.dark {
             callPc.onicecandidate = function (e) { if (e.candidate) send({ type: 'ice-candidate', callId: callId, candidate: e.candidate }); };
             callPc.ontrack = function (e) {
               var audio = document.getElementById('call-remote-audio');
-              if (audio && e.streams && e.streams[0]) audio.srcObject = e.streams[0];
+              if (!audio) return;
+              audio.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+              audio.play().catch(function () {});
             };
             stream.getTracks().forEach(function (t) { callPc.addTrack(t, stream); });
             callPc.setRemoteDescription(new RTCSessionDescription(callOfferSdp))
