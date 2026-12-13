@@ -1550,6 +1550,16 @@ function blankVendorConfig(vendorId) {
       methods: ['wave', 'orange_money', 'mtn_momo', 'moov_money', 'free_mobile', 'cash'],
       acceptOnline: true
     },
+    // Réservation + acompte. Réglé PAR PRESTATAIRE (dashboard-agenda / paramètres).
+    // Règle produit non négociable : l'acompte de réservation est toujours réglé
+    // en mobile money — jamais en espèces, pour supprimer toute tentation de
+    // détournement. Le solde est réglé sur place, hors plateforme.
+    reservation: {
+      enabled: true,       // accepte la prise de rendez-vous en ligne
+      acomptePercent: 0,   // % du prix de la prestation exigé à la réservation (0 = aucun acompte)
+      acompteMin: 0,       // plancher de l'acompte en FCFA (0 = aucun plancher)
+      digitalOnly: true    // figé : acompte mobile money uniquement
+    },
     notifications: {
       email: true, sms: true, push: true,
       newOrder: true, messages: true, avis: true,
@@ -1683,6 +1693,31 @@ function vendorPlanFor(vendorId) {
 // Professionnel 3%, Premium 2%. Valeur de repli : Découverte (8%).
 function planCommissionFor(vendorId) {
   return Number(vendorPlanFor(vendorId).commission) || 0;
+}
+
+// Politique de réservation d'un prestataire (paramétrée par prestataire).
+// `digitalOnly` reste toujours vrai : l'acompte est obligatoirement réglé en
+// mobile money, aucune option espèces n'existe (règle produit).
+function reservationPolicyFor(vendorId) {
+  const cfg = vendorConfigFor(vendorId) || {};
+  const r = cfg.reservation || {};
+  return {
+    enabled: r.enabled !== false,
+    acomptePercent: Math.max(0, Math.min(100, Number(r.acomptePercent) || 0)),
+    acompteMin: Math.max(0, Math.round(Number(r.acompteMin) || 0)),
+    digitalOnly: true
+  };
+}
+
+// Montant de l'acompte exigible pour une prestation donnée. Toujours recalculé
+// côté serveur à partir de la config du prestataire : le montant envoyé par le
+// client n'est jamais utilisé (anti-manipulation).
+function acompteForService(vendorId, price) {
+  const p = reservationPolicyFor(vendorId);
+  if (!p.enabled || p.acomptePercent <= 0) return 0;
+  let amount = Math.round((Number(price) || 0) * p.acomptePercent / 100);
+  if (p.acompteMin > 0 && amount < p.acompteMin) amount = p.acompteMin;
+  return amount > 0 ? amount : 0;
 }
 
 // Logo du vendeur : priorité au logo du compte (users.json, data URL), sinon
@@ -7696,6 +7731,119 @@ function handleHttp(req, res) {
           sendAppointmentEmail(clientId, apptMail);
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: true, appointment: appt, notified: !!clientId }));
+          return;
+        }
+
+        // Réservation en ligne par un client (avec acompte mobile money si exigé).
+        if (action === 'book') {
+          const serviceId = String(body.serviceId || '').trim();
+          const day = String(body.day || '').trim();
+          const time = String(body.time || '').trim();
+          const clientName = String(body.clientName || '').trim();
+          const clientPhone = String(body.clientPhone || '').trim();
+          if (!serviceId || !day || !time) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Prestation, jour et heure requis' }));
+            return;
+          }
+          const targetVendor = canonicalRoutingId(body.vendorId || body.vendor || vendor) || vendor;
+          const service = prestations.find(function (p) {
+            return p && p.id === serviceId && canonicalRoutingId(p.vendorId) === targetVendor;
+          });
+          if (!service) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Prestation introuvable.' }));
+            return;
+          }
+          const policy = reservationPolicyFor(targetVendor);
+          if (!policy.enabled) {
+            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Ce prestataire n\'accepte pas les réservations en ligne.' }));
+            return;
+          }
+          const price = Number(service.price) || 0;
+          const acompteAmount = acompteForService(targetVendor, price);
+          const clientUser = userFromReq(req);
+          const clientId = resolveClientId((clientUser && clientUser.id) || body.clientId, clientName);
+
+          const appt = {
+            apptId: rand(),
+            from: clientId || '',
+            fromName: clientName || (clientUser && displayNameForUser(clientUser)) || 'Client',
+            fromPhone: clientPhone || (clientUser && clientUser.phone) || '',
+            to: targetVendor,
+            clientName: clientName,
+            serviceId: service.id,
+            service: service.name,
+            price: price,
+            day: day,
+            time: time,
+            note: String(body.note || ''),
+            status: 'requested',          // le prestataire confirme depuis l'agenda
+            createdByClient: true,
+            acompte: { required: acompteAmount > 0, amount: acompteAmount, status: 'none', transactionId: '', paidAt: null },
+            createdAt: now
+          };
+
+          // Acompte exigé => exiger un paiement mobile money complété, du bon
+          // montant et non déjà consommé par une autre réservation.
+          if (acompteAmount > 0) {
+            const txnId = String(body.transactionId || '');
+            const txn = transactions.find(function (t) { return t && t.id === txnId; });
+            if (!txn) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Acompte non réglé : aucun paiement trouvé.' }));
+              return;
+            }
+            if (txn.status !== 'completed') {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Acompte non confirmé par l\'opérateur.' }));
+              return;
+            }
+            if (txn.appointmentId) {
+              res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Ce paiement a déjà servi à une réservation.' }));
+              return;
+            }
+            if (Math.round(Number(txn.amount) || 0) < acompteAmount) {
+              res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Montant de l\'acompte insuffisant.' }));
+              return;
+            }
+            txn.appointmentId = appt.apptId;
+            txn.updatedAt = now;
+            saveTransactions();
+            appt.acompte = { required: true, amount: acompteAmount, status: 'paid', transactionId: txn.id, paidAt: now };
+          }
+
+          appointmentLog.push(appt);
+          saveAppointments();
+
+          // Notifie le prestataire en temps réel ; s'il n'est pas sur sa
+          // messagerie, on déclenche une notification Web Push native.
+          broadcastToPeer(targetVendor, {
+            type: 'appointment-new',
+            apptId: appt.apptId,
+            from: clientId,
+            fromName: appt.fromName,
+            service: appt.service,
+            day: day,
+            time: time,
+            note: appt.note,
+            acompte: appt.acompte
+          });
+          if (!isOnMessaging(targetVendor)) {
+            sendPush(targetVendor, {
+              title: 'Nouvelle réservation',
+              body: appt.fromName + ' a réservé « ' + appt.service + ' » le ' + day + ' à ' + time +
+                (appt.acompte.amount > 0 ? ' (acompte réglé)' : ''),
+              url: appointmentLandingUrl(targetVendor),
+              tag: 'appt-' + appt.apptId,
+              data: { kind: 'appointment', apptId: appt.apptId, from: clientId, fromName: appt.fromName }
+            });
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, appointment: appt }));
           return;
         }
 
