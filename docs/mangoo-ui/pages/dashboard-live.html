@@ -596,6 +596,9 @@ html.dark {
                   <button id="btn-share-product" class="flex items-center justify-center w-10 h-10 rounded-lg bg-[rgb(var(--mgt-muted))] hover:bg-[rgb(var(--mgt-primary-50))] transition-colors text-[rgb(var(--mgt-foreground))]" title="Partager un produit">
                     <i data-lucide="tag" class="w-5 h-5"></i>
                   </button>
+                  <button id="btn-zoom-product" class="flex items-center justify-center w-10 h-10 rounded-lg bg-[rgb(var(--mgt-muted))] hover:bg-[rgb(var(--mgt-primary-50))] transition-colors text-[rgb(var(--mgt-foreground))]" title="Agrandir le produit chez les spectateurs" aria-pressed="false">
+                    <i data-lucide="maximize" class="w-5 h-5"></i>
+                  </button>
                   <button id="btn-effects" class="stream-toggle flex items-center justify-center w-10 h-10 rounded-lg bg-[rgb(var(--mgt-muted))] hover:bg-[rgb(var(--mgt-primary-50))] transition-colors text-[rgb(var(--mgt-foreground))]" title="Effets" aria-pressed="false">
                     <i data-lucide="sparkles" class="w-5 h-5"></i>
                   </button>
@@ -677,6 +680,7 @@ html.dark {
       let likes = 0;
       let liveOrders = 0;
       let isLive = false;
+      let productZoomOn = false;
 
       // Diffusion vidéo (caméra vendeur -> spectateurs)
       let localStream = null;
@@ -986,6 +990,9 @@ html.dark {
 
         var label = document.getElementById('pinned-product-label');
         if (label) label.textContent = 'Aucun produit partagé';
+        productZoomOn = false;
+        var zoomBtn = document.getElementById('btn-zoom-product');
+        if (zoomBtn) { zoomBtn.setAttribute('aria-pressed', 'false'); zoomBtn.style.background = ''; zoomBtn.style.color = ''; swapIcon(zoomBtn, 'maximize'); }
         lucide.createIcons();
       }
 
@@ -1093,6 +1100,20 @@ html.dark {
         setPinned({ name: name, price: price, image: image });
         if (wsReady && isLive) send({ type: 'live-pin-product', name: name, price: price, image: image });
         toast('Produit partagé au live : ' + name);
+      }
+
+      function toggleProductZoom() {
+        if (!isLive) { toast('Démarrez le live pour agrandir le produit.'); return; }
+        productZoomOn = !productZoomOn;
+        var btn = document.getElementById('btn-zoom-product');
+        if (btn) {
+          btn.setAttribute('aria-pressed', String(productZoomOn));
+          btn.style.background = productZoomOn ? 'rgb(var(--mgt-accent) / 0.14)' : '';
+          btn.style.color = productZoomOn ? 'rgb(var(--mgt-accent-700))' : '';
+          swapIcon(btn, productZoomOn ? 'minimize' : 'maximize');
+        }
+        if (wsReady) send({ type: 'live-product-zoom', zoom: productZoomOn });
+        toast(productZoomOn ? 'Produit agrandi chez les spectateurs' : 'Produit réduit chez les spectateurs');
       }
 
       // Charge les produits réels du catalogue du vendeur connecté et remplace
@@ -1647,6 +1668,9 @@ html.dark {
           }
           toast('Sélectionnez un produit à partager ci-dessous.');
         });
+
+        var zoomProductBtn = document.getElementById('btn-zoom-product');
+        if (zoomProductBtn) zoomProductBtn.addEventListener('click', toggleProductZoom);
 
         // Chat
         var input = document.getElementById('chat-input');

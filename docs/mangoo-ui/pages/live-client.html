@@ -639,6 +639,10 @@ html.dark {
           setPinned({ name: msg.name, price: msg.price, image: msg.image });
           toast('Nouveau produit partagé');
           break;
+        case 'live-product-zoom':
+          if (msg.zoom) openProductFullscreen();
+          else closeProductFullscreen();
+          break;
         case 'live-video-offer':
           handleVideoOffer(msg.sdp);
           break;
@@ -681,6 +685,8 @@ html.dark {
       $('stat-likes').textContent = s.likes;
       $('stat-orders').textContent = s.orders;
       if (s.pinnedProduct && s.pinnedProduct.name) setPinned(s.pinnedProduct);
+      if (s.productZoom) openProductFullscreen();
+      else closeProductFullscreen();
       (s.chat || []).forEach(function (m) { appendChat(m.fromName, m.text, m.from === MY_ID); });
     }
 
@@ -782,6 +788,36 @@ html.dark {
         ret.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ' +
           (active2 ? 'bg-[rgb(var(--mgt-accent))] text-white' : 'bg-white/10 text-white/80');
       }
+    }
+
+    function openProductFullscreen() {
+      if (!currentPinned || !currentPinned.name) { toast('Aucun produit à afficher'); return; }
+      $('product-fullscreen-name').textContent = currentPinned.name;
+      $('product-fullscreen-price').textContent = currentPinned.price || '';
+      var img = $('product-fullscreen-image');
+      if (img) {
+        var src = currentPinned.image || '';
+        if (src) {
+          // Les vraies photos sont des data URL base64 : on ne doit PAS y
+          // ajouter de paramètre (cela corromprait le base64 → écran noir).
+          // L'anti-cache ne vaut que pour les URLs http(s).
+          img.src = (src.indexOf('data:') === 0) ? src : src + (src.indexOf('?') >= 0 ? '&' : '?') + '_v=' + Date.now();
+          img.style.display = '';
+        } else {
+          img.removeAttribute('src');
+          img.style.display = 'none';
+        }
+      }
+      var ov = $('product-fullscreen');
+      ov.classList.remove('hidden');
+      ov.style.display = 'flex';
+      lucide.createIcons();
+    }
+
+    function closeProductFullscreen() {
+      var ov = $('product-fullscreen');
+      ov.classList.add('hidden');
+      ov.style.display = 'none';
     }
 
     function joinVideo() {
@@ -1115,36 +1151,6 @@ html.dark {
           delivery: orderDelivery
         });
         flashOrdered();
-      }
-
-      function openProductFullscreen() {
-        if (!currentPinned || !currentPinned.name) { toast('Aucun produit à afficher'); return; }
-        $('product-fullscreen-name').textContent = currentPinned.name;
-        $('product-fullscreen-price').textContent = currentPinned.price || '';
-        var img = $('product-fullscreen-image');
-        if (img) {
-          var src = currentPinned.image || '';
-          if (src) {
-            // Les vraies photos sont des data URL base64 : on ne doit PAS y
-            // ajouter de paramètre (cela corromprait le base64 → écran noir).
-            // L'anti-cache ne vaut que pour les URLs http(s).
-            img.src = (src.indexOf('data:') === 0) ? src : src + (src.indexOf('?') >= 0 ? '&' : '?') + '_v=' + Date.now();
-            img.style.display = '';
-          } else {
-            img.removeAttribute('src');
-            img.style.display = 'none';
-          }
-        }
-        var ov = $('product-fullscreen');
-        ov.classList.remove('hidden');
-        ov.style.display = 'flex';
-        lucide.createIcons();
-      }
-
-      function closeProductFullscreen() {
-        var ov = $('product-fullscreen');
-        ov.classList.add('hidden');
-        ov.style.display = 'none';
       }
 
       function toggleVideoFullscreen() {

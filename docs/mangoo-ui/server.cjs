@@ -491,6 +491,7 @@ function createRoom(vendorId, vendorName, vendorWs) {
     likes: 0,
     orders: 0,
     pinnedProduct: null,  // { name, price, image }
+    productZoom: false,   // produit agrandi en plein écran chez les spectateurs
     chat: [],             // derniers messages publics de cette salle
     active: true
   };
@@ -4356,6 +4357,7 @@ function liveSnapshot(room) {
     likes: r.likes,
     orders: r.orders,
     pinnedProduct: r.pinnedProduct,
+    productZoom: r.productZoom,
     chat: r.chat,
     rooms: activeRooms().map(roomSnapshot)
   };
@@ -4471,6 +4473,7 @@ function handleMessage(ws, msg) {
     case 'live-chat-delete': handleLiveChatDelete(ws, msg); break;
     case 'live-typing': handleLiveTyping(ws, msg); break;
     case 'live-pin-product': handleLivePin(ws, msg); break;
+    case 'live-product-zoom': handleLiveProductZoom(ws, msg); break;
     case 'live-order': handleLiveOrder(ws, msg); break;
     case 'live-like': handleLiveLike(ws, msg); break;
     case 'live-state-request': handleLiveStateRequest(ws, msg); break;
@@ -5361,6 +5364,13 @@ function handleLivePin(ws, msg) {
     image: String(msg.image || '')
   };
   broadcastToRoom(room, { type: 'live-pinned', name: room.pinnedProduct.name, price: room.pinnedProduct.price, image: room.pinnedProduct.image }, ws);
+}
+
+function handleLiveProductZoom(ws, msg) {
+  const room = vendorRoom(ws);
+  if (!room || !room.active) return;
+  room.productZoom = !!msg.zoom;
+  broadcastToRoom(room, { type: 'live-product-zoom', zoom: room.productZoom }, ws);
 }
 
 function handleLiveOrder(ws, msg) {
