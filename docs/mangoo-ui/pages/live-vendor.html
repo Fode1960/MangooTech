@@ -289,7 +289,10 @@ html.dark {
       // de lancer PLUSIEURS vendeurs en parallèle (un onglet par vendeur) pour
       // tester le multi-salles, chacun créant sa propre salle côté serveur.
       const _vqp = new URLSearchParams(location.search);
-      const MY_ID = _vqp.get('id') || _vqp.get('vendorId') || 'pro-41cafa4bcb31';
+      // MY_ID est mutable : le serveur renvoie l'id canonique dans `registered`
+      // (ex. ven-e9e831ccf698 → pro-41cafa4bcb31). On l'adopte pour que les
+      // événements live correspondent au vendeur réellement connecté.
+      let MY_ID = _vqp.get('id') || _vqp.get('vendorId') || 'pro-41cafa4bcb31';
       const MY_NAME = _vqp.get('name') || 'DAN Boutique';
 
       // Appel privé (réception client -> vendeur)
@@ -342,6 +345,12 @@ html.dark {
 
       function handleLiveMessage(msg) {
         switch (msg.type) {
+          case 'registered':
+            // Adopte l'id canonique renvoyé par le serveur (réconciliation des
+            // comptes pro dupliqués). Sinon `live-started`/`live-state` ne
+            // correspondent jamais à MY_ID et l'aperçu caméra ne s'affiche pas.
+            if (msg.id) MY_ID = msg.id;
+            break;
           case 'live-started':
             if (msg.vendorId && msg.vendorId !== MY_ID) break;
             enterLiveState(); setViewers(msg.viewers || 0); setLikes(msg.likes || 0); setOrders(msg.orders || 0); toast('Live démarré — en direct'); break;

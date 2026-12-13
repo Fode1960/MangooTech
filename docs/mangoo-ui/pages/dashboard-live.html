@@ -726,7 +726,11 @@ html.dark {
         return { id: '', name: '' };
       }
       const _me = connectedVendor();
-      const MY_ID = _me.id;
+      // MY_ID est mutable : le serveur renvoie l'identifiant CANONIQUE dans le
+      // message `registered` (ex. ven-e9e831ccf698 → pro-41cafa4bcb31). On doit
+      // comparer les événements live avec ce même id canonique, sinon un compte
+      // pro dupliqué (DAN Boutique) ne voit jamais son propre flux démarrer.
+      let MY_ID = _me.id;
       const MY_NAME = _me.name;
 
       // Appel privé (réception client -> vendeur)
@@ -845,6 +849,14 @@ html.dark {
 
       function handleLiveMessage(msg) {
         switch (msg.type) {
+          case 'registered':
+            // Adopte l'identifiant canonique renvoyé par le serveur (le serveur
+            // réconcilie les comptes pro dupliqués, ex. ven-e9e831ccf698 →
+            // pro-41cafa4bcb31). Sans cela, les messages `live-started` /
+            // `live-state` (qui portent l'id canonique) ne correspondent jamais
+            // à MY_ID et l'aperçu caméra ne démarre pas.
+            if (msg.id) MY_ID = msg.id;
+            break;
           case 'live-started':
             // Le live est personnel : on ignore le démarrage d'un autre vendeur.
             if (msg.vendorId && msg.vendorId !== MY_ID) break;

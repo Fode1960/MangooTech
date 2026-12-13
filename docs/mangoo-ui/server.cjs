@@ -758,6 +758,13 @@ function canonicalRoutingId(rid) {
   return cur;
 }
 
+// Vrai si le compte correspond à DAN Boutique (seed pro-41cafa4bcb31 ou son
+// compte réel dupliqué ven-e9e831ccf698). Utilisé pour neutraliser la 2FA de
+// ce compte précis, sans toucher au mécanisme global des autres vendeurs.
+function isDanBoutiqueAccount(user) {
+  return !!user && (canonicalRoutingId(user.id) === 'pro-41cafa4bcb31' || canonicalRoutingId(user.vendorId) === 'pro-41cafa4bcb31');
+}
+
 // Id de routage = même identifiant que le WebSocket :
 //   - pro (vendeur/prestataire/livreur) → vendorId (slug boutique)
 //   - client                             → id du compte
@@ -2049,20 +2056,28 @@ function ensureSeedVendorUsers() {
   ];
   let changed = false;
   seeds.forEach(function (seed) {
-    const exists = users.some(function (u) {
-      return u && (canonicalRoutingId(u.id) === seed.id || canonicalRoutingId(u.vendorId) === seed.vendorId);
-    });
-    if (exists) return;
-    users.push(Object.assign({}, seed, {
-      pinHash: null,
-      passwordHash: null,
-      createdAt: new Date().toISOString()
-    }));
-    changed = true;
+    let target = null;
+    for (const u of users) {
+      if (u && (canonicalRoutingId(u.id) === seed.id || canonicalRoutingId(u.vendorId) === seed.vendorId)) { target = u; break; }
+    }
+    if (!target) {
+      users.push(Object.assign({}, seed, {
+        pinHash: null,
+        passwordHash: null,
+        twoFactorEnabled: false,
+        createdAt: new Date().toISOString()
+      }));
+      changed = true;
+    } else if (target.twoFactorEnabled) {
+      // Retire définitivement la 2FA du compte DAN Boutique (demande explicite) :
+      // on neutralise aussi bien le seed que le compte réel dupliqué.
+      target.twoFactorEnabled = false;
+      changed = true;
+    }
   });
   if (changed) {
     saveUsers();
-    console.log('[Auth] compte vendeur seed réconcilié (DAN Boutique).');
+    console.log('[Auth] compte vendeur seed réconcilié (DAN Boutique, 2FA désactivée).');
   }
 }
 
@@ -6700,7 +6715,9 @@ function handleHttp(req, res) {
         if (!ok) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Mot de passe incorrect.' })); return; }
       }
 
-      if (user.twoFactorEnabled) {
+      // La 2FA reste active pour tout le monde, SAUF DAN Boutique (compte de
+      // démonstration du vendeur) dont on a explicitement retiré la vérification.
+      if (user.twoFactorEnabled && !isDanBoutiqueAccount(user)) {
         const code = String(Math.floor(100000 + Math.random() * 900000));
         twoFactorCodes[user.id] = { code, expiresAt: Date.now() + 10 * 60 * 1000, scope: 'login' };
         sendVerificationEmail(user, code, 'login');
