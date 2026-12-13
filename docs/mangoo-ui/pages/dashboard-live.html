@@ -657,6 +657,18 @@ html.dark {
           </div>
         </div>
 
+        <!-- ===== LIVE ORDERS PANEL ===== -->
+        <div id="live-orders-panel" class="shrink-0 hidden bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-4 shadow-[var(--mgt-shadow-sm)]">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shopping-cart" class="w-4.5 h-4.5 text-[rgb(var(--mgt-accent))]"></i>
+              <h3 class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">Commandes en direct</h3>
+            </div>
+            <a href="./dashboard-orders.html" class="caption text-[rgb(var(--mgt-accent))] hover:underline font-medium">Voir toutes les commandes</a>
+          </div>
+          <div id="live-orders-list" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        </div>
+
         <!-- ===== SHARED PRODUCTS CAROUSEL ===== -->
         <div id="live-products" class="shrink-0">
           <div class="flex items-center justify-between mb-3">
@@ -906,6 +918,7 @@ html.dark {
           case 'live-order':
             setOrders(msg.orders != null ? msg.orders : (liveOrders + 1));
             appendOrderEvent(msg.fromName, msg.product);
+            if (msg.liveOrder) addLiveOrder(msg.liveOrder);
             break;
           case 'live-viewer-joined':
             if (msg.viewerId) createViewerOffer(msg.viewerId);
@@ -962,6 +975,10 @@ html.dark {
         if (liveInterval) clearInterval(liveInterval);
         liveInterval = setInterval(updateDuration, 1000);
         startCamera();
+        var ordersWrap = document.getElementById('live-orders-list');
+        if (ordersWrap) ordersWrap.innerHTML = '';
+        refreshOrdersPanel();
+        loadLiveOrders();
         lucide.createIcons();
       }
 
@@ -993,6 +1010,9 @@ html.dark {
         productZoomOn = false;
         var zoomBtn = document.getElementById('btn-zoom-product');
         if (zoomBtn) { zoomBtn.setAttribute('aria-pressed', 'false'); zoomBtn.style.background = ''; zoomBtn.style.color = ''; zoomBtn.style.display = 'none'; swapIcon(zoomBtn, 'maximize'); }
+        var ordersWrap = document.getElementById('live-orders-list');
+        if (ordersWrap) ordersWrap.innerHTML = '';
+        refreshOrdersPanel();
         lucide.createIcons();
       }
 
@@ -1062,6 +1082,54 @@ html.dark {
         msgs.scrollTop = msgs.scrollHeight;
       }
 
+      function addLiveOrder(o) {
+        var wrap = document.getElementById('live-orders-list');
+        if (!wrap || !o) return;
+        var qty = Math.max(1, Number(o.quantity) || 1);
+        var unit = Number(o.priceNum) || 0;
+        var total = unit * qty;
+        var delivery = String(o.delivery || 'Livraison');
+        var card = document.createElement('div');
+        card.className = 'bg-[rgb(var(--mgt-muted))] border border-[rgb(var(--mgt-border))] rounded-xl p-3';
+        card.innerHTML =
+          '<div class="flex items-center gap-2 mb-1">' +
+            '<div class="flex items-center justify-center w-7 h-7 rounded-full bg-[rgb(var(--mgt-primary))] text-white font-bold text-xs shrink-0">' + escHtml((o.clientName || 'C').charAt(0).toUpperCase()) + '</div>' +
+            '<div class="min-w-0">' +
+              '<p class="text-sm font-semibold leading-tight truncate">' + escHtml(o.clientName || 'Client') + '</p>' +
+              '<p class="caption text-[rgb(var(--mgt-muted-foreground))] leading-tight truncate">' + escHtml(o.product || 'Produit') + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center justify-between">' +
+            '<span class="caption text-[rgb(var(--mgt-muted-foreground))]">× ' + qty + ' · ' + escHtml(delivery) + '</span>' +
+            '<span class="text-sm font-bold text-[rgb(var(--mgt-accent))] tabular-nums">' + total.toLocaleString('fr-FR') + ' FCFA</span>' +
+          '</div>';
+        wrap.appendChild(card);
+        refreshOrdersPanel();
+      }
+
+      function refreshOrdersPanel() {
+        var panel = document.getElementById('live-orders-panel');
+        var wrap = document.getElementById('live-orders-list');
+        if (!panel || !wrap) return;
+        setVisible(panel, wrap.children.length > 0);
+      }
+
+      function loadLiveOrders() {
+        fetch('/orders/live', { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var list = (d && d.orders) || [];
+            var wrap = document.getElementById('live-orders-list');
+            if (!wrap) return;
+            wrap.innerHTML = '';
+            list.forEach(function (o) {
+              if (o && o.vendorId === MY_ID) addLiveOrder(o);
+            });
+            refreshOrdersPanel();
+          })
+          .catch(function () {});
+      }
+
       function appendVendorMessage(text) {
         var msgs = document.getElementById('chat-messages');
         if (!msgs) return;
@@ -1096,6 +1164,8 @@ html.dark {
       function pinProduct(card) {
         var name = card.getAttribute('data-name');
         var price = card.getAttribute('data-price');
+        var priceNum = Math.max(0, Math.round(Number(card.getAttribute('data-price-num')) || 0));
+        var productId = card.getAttribute('data-product-id') || '';
         var image = card.getAttribute('data-image') || '';
         document.querySelectorAll('.product-card').forEach(function (c) {
           c.style.boxShadow = '';
@@ -1103,8 +1173,8 @@ html.dark {
         });
         card.style.boxShadow = '0 0 0 2px rgb(var(--mgt-accent))';
         card.style.borderColor = 'rgb(var(--mgt-accent))';
-        setPinned({ name: name, price: price, image: image });
-        if (wsReady && isLive) send({ type: 'live-pin-product', name: name, price: price, image: image });
+        setPinned({ name: name, price: price, priceNum: priceNum, productId: productId, image: image });
+        if (wsReady && isLive) send({ type: 'live-pin-product', name: name, price: price, priceNum: priceNum, productId: productId, image: image });
         toast('Produit partagé au live : ' + name);
       }
 
@@ -1154,6 +1224,8 @@ html.dark {
               card.className = 'product-card flex-shrink-0 w-44 bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl overflow-hidden shadow-[var(--mgt-shadow-sm)] hover:shadow-[var(--mgt-shadow-md)] transition-shadow';
               card.setAttribute('data-name', name);
               card.setAttribute('data-price', priceLabel);
+              card.setAttribute('data-price-num', String(Math.max(0, Math.round(Number(p.price) || 0))));
+              card.setAttribute('data-product-id', String(p.id || ''));
               card.setAttribute('data-image', img);
               var media = img
                 ? '<img src="' + escHtml(img) + '" alt="' + escHtml(name) + '" class="h-28 w-full object-contain" style="background:#fafaf9;">'

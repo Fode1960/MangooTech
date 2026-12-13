@@ -199,6 +199,15 @@ html.dark {
                 </div>
             </div>
 
+            <!-- Commandes en direct -->
+            <div id="live-orders-panel" class="shrink-0 px-4 py-2.5 bg-[rgb(var(--mgt-background))] border-b border-[rgb(var(--mgt-border))] hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="flex items-center gap-1.5 text-xs font-semibold"><i data-lucide="shopping-cart" class="w-3.5 h-3.5 text-[rgb(var(--mgt-accent))]"></i> Commandes en direct</p>
+                    <a href="./dashboard-orders.html" class="text-[10px] text-[rgb(var(--mgt-accent))] font-medium">Voir tout</a>
+                </div>
+                <div id="live-orders-list" class="max-h-40 overflow-y-auto space-y-1.5 no-scrollbar"></div>
+            </div>
+
             <!-- Spectateurs (appel privé) -->
             <div id="viewers-strip" class="shrink-0 px-4 py-2.5 bg-[rgb(var(--mgt-background))] border-b border-[rgb(var(--mgt-border))] hidden">
                 <div class="flex items-center justify-between mb-2">
@@ -374,7 +383,7 @@ html.dark {
           case 'live-like': setLikes(msg.likes || 0); break;
           case 'live-chat': appendViewerMessage(msg); break;
           case 'live-pinned': setPinned({ name: msg.name, price: msg.price, image: msg.image }); break;
-          case 'live-order': setOrders(msg.orders != null ? msg.orders : (liveOrders + 1)); appendOrderEvent(msg.fromName, msg.product); break;
+          case 'live-order': setOrders(msg.orders != null ? msg.orders : (liveOrders + 1)); appendOrderEvent(msg.fromName, msg.product); if (msg.liveOrder) addLiveOrder(msg.liveOrder); break;
           case 'live-viewer-joined': if (msg.viewerId) createViewerOffer(msg.viewerId); break;
           case 'live-video-answer':
             if (msg.viewerId && pcMap[msg.viewerId] && msg.sdp) pcMap[msg.viewerId].setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(function () {});
@@ -409,6 +418,10 @@ html.dark {
         if (liveInterval) clearInterval(liveInterval);
         liveInterval = setInterval(updateDuration, 1000);
         startCamera();
+        var ordersWrap = document.getElementById('live-orders-list');
+        if (ordersWrap) ordersWrap.innerHTML = '';
+        refreshOrdersPanel();
+        loadLiveOrders();
         lucide.createIcons();
       }
 
@@ -431,6 +444,9 @@ html.dark {
         productZoomOn = false;
         var zoomBtn = document.getElementById('btn-zoom-product');
         if (zoomBtn) { zoomBtn.setAttribute('aria-pressed', 'false'); zoomBtn.style.background = ''; zoomBtn.style.color = ''; zoomBtn.style.display = 'none'; swapIcon(zoomBtn, 'maximize'); }
+        var ordersWrap = document.getElementById('live-orders-list');
+        if (ordersWrap) ordersWrap.innerHTML = '';
+        refreshOrdersPanel();
         lucide.createIcons();
       }
 
@@ -483,6 +499,48 @@ html.dark {
         msgs.scrollTop = msgs.scrollHeight;
       }
 
+      function addLiveOrder(o) {
+        var wrap = document.getElementById('live-orders-list');
+        if (!wrap || !o) return;
+        var qty = Math.max(1, Number(o.quantity) || 1);
+        var total = (Number(o.priceNum) || 0) * qty;
+        var delivery = String(o.delivery || 'Livraison');
+        var row = document.createElement('div');
+        row.className = 'flex items-center gap-2 rounded-lg bg-[rgb(var(--mgt-muted))] px-2.5 py-2';
+        row.innerHTML =
+          '<div class="flex items-center justify-center w-7 h-7 rounded-full bg-[rgb(var(--mgt-primary))] text-white font-bold text-xs shrink-0">' + escHtml((o.clientName || 'C').charAt(0).toUpperCase()) + '</div>' +
+          '<div class="flex-1 min-w-0">' +
+            '<p class="text-xs font-semibold leading-tight truncate">' + escHtml(o.clientName || 'Client') + '</p>' +
+            '<p class="text-[11px] text-[rgb(var(--mgt-muted-foreground))] leading-tight truncate">' + escHtml(o.product || 'Produit') + ' × ' + qty + ' · ' + escHtml(delivery) + '</p>' +
+          '</div>' +
+          '<span class="text-xs font-bold text-[rgb(var(--mgt-accent))] tabular-nums shrink-0">' + total.toLocaleString('fr-FR') + ' F</span>';
+        wrap.appendChild(row);
+        refreshOrdersPanel();
+      }
+
+      function refreshOrdersPanel() {
+        var panel = document.getElementById('live-orders-panel');
+        var wrap = document.getElementById('live-orders-list');
+        if (!panel || !wrap) return;
+        setVisible(panel, wrap.children.length > 0);
+      }
+
+      function loadLiveOrders() {
+        fetch('/orders/live', { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            var list = (d && d.orders) || [];
+            var wrap = document.getElementById('live-orders-list');
+            if (!wrap) return;
+            wrap.innerHTML = '';
+            list.forEach(function (o) {
+              if (o && o.vendorId === MY_ID) addLiveOrder(o);
+            });
+            refreshOrdersPanel();
+          })
+          .catch(function () {});
+      }
+
       function appendVendorMessage(text) {
         var msgs = document.getElementById('chat-messages');
         if (!msgs) return;
@@ -508,11 +566,13 @@ html.dark {
 
       function pinProduct(card) {
         var name = card.getAttribute('data-name'), price = card.getAttribute('data-price'), image = card.getAttribute('data-image') || '';
+        var priceNum = Math.max(0, Math.round(Number(card.getAttribute('data-price-num')) || 0));
+        var productId = card.getAttribute('data-product-id') || '';
         document.querySelectorAll('.product-card').forEach(function (c) { c.style.boxShadow = ''; c.style.borderColor = ''; });
         card.style.boxShadow = '0 0 0 2px rgb(var(--mgt-accent))';
         card.style.borderColor = 'rgb(var(--mgt-accent))';
-        setPinned({ name: name, price: price, image: image });
-        if (wsReady && isLive) send({ type: 'live-pin-product', name: name, price: price, image: image });
+        setPinned({ name: name, price: price, priceNum: priceNum, productId: productId, image: image });
+        if (wsReady && isLive) send({ type: 'live-pin-product', name: name, price: price, priceNum: priceNum, productId: productId, image: image });
         toast('Produit partagé : ' + name);
       }
 
@@ -558,6 +618,8 @@ html.dark {
               card.className = 'product-card flex-shrink-0 w-36 bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl overflow-hidden';
               card.setAttribute('data-name', name);
               card.setAttribute('data-price', priceLabel);
+              card.setAttribute('data-price-num', String(Math.max(0, Math.round(Number(p.price) || 0))));
+              card.setAttribute('data-product-id', String(p.id || ''));
               card.setAttribute('data-image', img);
               var media = img
                 ? '<img src="' + escHtml(img) + '" alt="' + escHtml(name) + '" class="h-24 w-full object-contain" style="background:#fafaf9;">'

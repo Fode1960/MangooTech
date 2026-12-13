@@ -5361,9 +5361,11 @@ function handleLivePin(ws, msg) {
   room.pinnedProduct = {
     name: String(msg.name || '').slice(0, 120),
     price: String(msg.price || '').slice(0, 40),
+    priceNum: Math.max(0, Math.round(Number(msg.priceNum) || 0)),
+    productId: String(msg.productId || '').slice(0, 80),
     image: String(msg.image || '')
   };
-  broadcastToRoom(room, { type: 'live-pinned', name: room.pinnedProduct.name, price: room.pinnedProduct.price, image: room.pinnedProduct.image }, ws);
+  broadcastToRoom(room, { type: 'live-pinned', name: room.pinnedProduct.name, price: room.pinnedProduct.price, priceNum: room.pinnedProduct.priceNum, productId: room.pinnedProduct.productId, image: room.pinnedProduct.image }, ws);
 }
 
 function handleLiveProductZoom(ws, msg) {
@@ -5381,6 +5383,7 @@ function handleLiveOrder(ws, msg) {
   const fromName = ws.meta.name || 'Client';
   const product = String(msg.product || 'Produit').slice(0, 120);
   const price = String(msg.price || '').slice(0, 40);
+  const priceNum = Math.max(0, Math.round(Number(msg.priceNum) || 0));
   const quantity = Math.max(1, Math.min(99, parseInt(msg.quantity, 10) || 1));
   const delivery = String(msg.delivery || 'Livraison').slice(0, 40);
   const order = {
@@ -5390,6 +5393,7 @@ function handleLiveOrder(ws, msg) {
     clientName: fromName,
     product,
     price,
+    priceNum,
     quantity,
     delivery,
     source: 'live',
@@ -5399,7 +5403,7 @@ function handleLiveOrder(ws, msg) {
   liveOrdersLog.push(order);
   broadcastToRoom(room, {
     type: 'live-order',
-    fromName, product, price, quantity, delivery,
+    fromName, product, price, priceNum, quantity, delivery,
     orders: room.orders,
     liveOrder: order
   });

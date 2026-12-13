@@ -447,6 +447,8 @@ html.dark {
     </main>
   </div>
 
+  <script src="/assets/mangoo-client-data.js"></script>
+  <script src="/assets/mangoo-payment.js"></script>
   <script>
     // Identité du spectateur — personnalisable via l'URL : ?id=client-aisha&name=Aisha
     const _qp = new URLSearchParams(location.search);
@@ -636,7 +638,7 @@ html.dark {
           appendChat(msg.fromName, msg.text, msg.from === MY_ID);
           break;
         case 'live-pinned':
-          setPinned({ name: msg.name, price: msg.price, image: msg.image });
+          setPinned({ name: msg.name, price: msg.price, priceNum: msg.priceNum, productId: msg.productId, image: msg.image });
           toast('Nouveau produit partagé');
           break;
         case 'live-product-zoom':
@@ -1142,17 +1144,198 @@ html.dark {
         send({ type: 'live-like' });
       });
 
+      // Identifiant stable de l'appareil (première commande / parrainage).
+      function deviceId() {
+        var KEY = 'mgt_device_id_v1';
+        try {
+          var v = localStorage.getItem(KEY);
+          if (v) return v;
+          var id = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem(KEY, id);
+          return id;
+        } catch (e) { return 'dev-unknown'; }
+      }
+
+      // Identité du client (session / compte) pour pré-remplir la commande.
+      function clientInfo() {
+        var name = (MY_NAME && MY_NAME !== 'Invité') ? MY_NAME : 'Client';
+        var phone = '', email = '', city = '';
+        try {
+          if (window.MangooClient && window.MangooClient.getUser) {
+            var u = window.MangooClient.getUser();
+            if (u) {
+              name = u.fullName || u.name || name;
+              phone = u.phone || '';
+              email = u.email || '';
+              city = u.city || u.clientCity || '';
+            }
+          }
+        } catch (e) {}
+        return { name: name, phone: phone, email: email, city: city };
+      }
+
+      // Adresse de livraison connue (pré-remplie depuis le profil client).
+      function deliveryAddress() {
+        try {
+          if (window.MangooClient && window.MangooClient.getDefaultAddress) {
+            var a = window.MangooClient.getDefaultAddress();
+            if (a) {
+              var parts = [a.line1, a.line2, a.city].filter(function (x) { return x && String(x).trim(); });
+              if (parts.length) return parts.join(', ');
+            }
+          }
+        } catch (e) {}
+        return '';
+      }
+
+      // Enregistre une commande locale (mode démo / OTP) dans l'historique client.
+      function recordLocalOrder(totalAmount, ci, address) {
+        try {
+          if (!window.MangooClient || !window.MangooClient.addOrder) return;
+          var orderNo = 'CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+          var priceNum = Math.max(0, Math.round(Number(currentPinned.priceNum) || 0));
+          window.MangooClient.addOrder({
+            id: orderNo,
+            provider: VENDOR_NAME,
+            service: currentPinned.name,
+            amount: totalAmount,
+            date: '',
+            status: 'en-cours',
+            payment: 'Mobile money',
+            vendorId: vendorId,
+            kind: 'commerce',
+            items: [{ productId: currentPinned.productId || '', name: currentPinned.name, price: priceNum, qty: orderQuantity }],
+            fulfillment: orderDelivery === 'Livraison' ? 'livraison' : 'retrait',
+            createdAt: Date.now(),
+            clientName: ci.name,
+            clientPhone: ci.phone,
+            clientEmail: ci.email,
+            clientCity: ci.city,
+            address: address
+          });
+        } catch (e) {}
+      }
+
+      // Déclenche le paiement (Wave / Orange Money) après validation de l'adresse.
+      function payOrder(priceNum, deliveryFee, totalAmount, ci, address) {
+        if (!window.MangooPayment || typeof window.MangooPayment.collect !== 'function') {
+          toast('Paiement indisponible pour le moment.');
+          return;
+        }
+        window.MangooPayment.collect({
+          amount: totalAmount,
+          title: 'Mangoo Pay+',
+          subtitle: 'Commande live chez ' + VENDOR_NAME,
+          order: {
+            vendorId: vendorId,
+            vendorName: VENDOR_NAME,
+            items: [{ productId: currentPinned.productId || '', name: currentPinned.name, price: priceNum, qty: orderQuantity }],
+            fulfillment: orderDelivery === 'Livraison' ? 'livraison' : 'retrait',
+            deliveryFee: deliveryFee,
+            address: address,
+            clientName: ci.name,
+            clientPhone: ci.phone,
+            clientEmail: ci.email,
+            clientCity: ci.city,
+            deviceId: deviceId()
+          },
+          onCancel: function () {}
+        }).then(function (res) {
+          // Mode démonstration / OTP : pas de redirection, on enregistre localement.
+          recordLocalOrder(totalAmount, ci, address);
+          flashOrdered();
+          toast('Commande confirmée. Le vendeur vous contactera pour la ' + (orderDelivery === 'Livraison' ? 'livraison' : 'récupération') + '.');
+        }).catch(function (err) {
+          toast((err && err.message) ? err.message : 'Paiement indisponible.');
+        });
+      }
+
+      // Saisie d'adresse de livraison (modale légère) si aucune n'est enregistrée.
+      function promptAddress(cb) {
+        var overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9600;display:flex;align-items:center;justify-content:center;padding:20px;';
+        var card = document.createElement('div');
+        card.style.cssText = 'background:rgb(var(--mgt-card));border:1px solid rgb(var(--mgt-border));border-radius:16px;width:100%;max-width:420px;padding:22px;font-family:var(--mgt-font-sans);';
+        card.innerHTML = '<h3 style="margin:0 0 6px;font-size:16px;font-weight:600;color:rgb(var(--mgt-foreground));">Adresse de livraison</h3>' +
+          '<p style="margin:0 0 14px;font-size:12px;color:rgb(var(--mgt-muted-foreground));">Indiquez où le vendeur doit livrer votre commande.</p>';
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = 'Quartier, rue, ville';
+        input.style.cssText = 'width:100%;height:46px;padding:0 14px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:15px;outline:none;box-sizing:border-box;margin-bottom:16px;';
+        var phone = document.createElement('input');
+        phone.type = 'tel';
+        phone.placeholder = 'Téléphone (ex. +221 77 000 00 00)';
+        phone.style.cssText = input.style.cssText;
+        var err = document.createElement('p');
+        err.style.cssText = 'font-size:12px;color:rgb(var(--mgt-error));min-height:16px;margin:0 0 8px;';
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;';
+        var cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Annuler';
+        cancel.style.cssText = 'flex:1;height:46px;border:1px solid rgb(var(--mgt-border));border-radius:10px;background:transparent;color:rgb(var(--mgt-foreground));font-size:14px;font-weight:600;cursor:pointer;';
+        var confirm = document.createElement('button');
+        confirm.type = 'button';
+        confirm.textContent = 'Continuer';
+        confirm.style.cssText = 'flex:1;height:46px;border:none;border-radius:10px;background:rgb(var(--mgt-primary));color:#fff;font-size:14px;font-weight:600;cursor:pointer;';
+        row.appendChild(cancel);
+        row.appendChild(confirm);
+        card.appendChild(input);
+        card.appendChild(phone);
+        card.appendChild(err);
+        card.appendChild(row);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+
+        function close() {
+          if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        }
+        cancel.onclick = function () { close(); cb(''); };
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) { close(); cb(''); } });
+        confirm.onclick = function () {
+          var addr = input.value.trim();
+          var tel = phone.value.trim();
+          if (!addr) { err.textContent = 'Veuillez saisir une adresse.'; input.focus(); return; }
+          var full = tel ? (addr + ' — ' + tel) : addr;
+          close();
+          cb(full);
+        };
+        setTimeout(function () { input.focus(); }, 50);
+      }
+
       function orderCurrentProduct() {
         if (!wsReady || !isLive) { toast('Le live n\'est pas actif'); return; }
         if (!currentPinned || !currentPinned.name) { toast('Aucun produit à commander'); return; }
-        send({
-          type: 'live-order',
-          product: currentPinned.name,
-          price: currentPinned.price,
-          quantity: orderQuantity,
-          delivery: orderDelivery
-        });
-        flashOrdered();
+
+        var priceNum = Math.max(0, Math.round(Number(currentPinned.priceNum) || 0));
+        var deliveryFee = orderDelivery === 'Livraison' ? 500 : 0;
+        var totalAmount = priceNum * orderQuantity + deliveryFee;
+        var ci = clientInfo();
+        var address = orderDelivery === 'Livraison' ? deliveryAddress() : '';
+
+        function proceed(addr) {
+          // Notifie le vendeur en direct (panneau « Commandes en direct »).
+          send({
+            type: 'live-order',
+            product: currentPinned.name,
+            price: currentPinned.price,
+            priceNum: priceNum,
+            quantity: orderQuantity,
+            delivery: orderDelivery
+          });
+          payOrder(priceNum, deliveryFee, totalAmount, ci, addr);
+        }
+
+        if (orderDelivery === 'Livraison' && !address) {
+          promptAddress(function (addr) {
+            if (!addr) { toast('Adresse requise pour la livraison.'); return; }
+            proceed(addr);
+          });
+          return;
+        }
+        proceed(address);
       }
 
       function toggleVideoFullscreen() {
