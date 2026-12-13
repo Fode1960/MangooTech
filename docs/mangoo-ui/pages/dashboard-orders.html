@@ -1222,14 +1222,16 @@ html.dark {
 
       function addLiveOrder(o) {
         if (!o) return;
-        const key = String(o.orderId || ('LIVE-' + Date.now())).replace('#', '');
+        const key = String(o.id || o.orderId || ('LIVE-' + Date.now())).replace('#', '');
         if (orderData[key]) return;
         const name = o.clientName || 'Client live';
         const product = o.product || 'Produit';
-        const price = o.price || '';
+        const priceNum = Math.max(0, Math.round(Number(o.priceNum) || 0));
         const qty = Math.max(1, parseInt(o.quantity, 10) || 1);
         const delivery = o.delivery || 'Livraison';
         const serviceLabel = qty > 1 ? (product + ' × ' + qty) : product;
+        const totalNum = Math.round(Number(o.total) || 0) || (priceNum * qty);
+        const totalStr = totalNum ? (String(totalNum) + ' FCFA') : (o.price || '—');
         const initial = (name.charAt(0) || 'C').toUpperCase();
         const dateStr = formatLiveDate(o.createdAt);
 
@@ -1241,11 +1243,11 @@ html.dark {
           name: name,
           contact: 'Non renseigné',
           email: 'Non renseigné',
-          services: [{ name: serviceLabel, duration: '—', price: price || '—' }],
-          subtotal: price || '—',
+          services: [{ name: serviceLabel, duration: '—', price: totalStr }],
+          subtotal: totalStr,
           fees: '—',
           delivery: delivery === 'Retrait' ? 'Retrait en boutique' : 'Livraison',
-          total: price || '—',
+          total: totalStr,
           address: 'Via Live Shopping',
           addressNotes: '',
           status: 'commandee',
@@ -1264,7 +1266,7 @@ html.dark {
             '<span class="font-medium text-[rgb(var(--mgt-foreground))]">' + escHtml(name) + '</span>' +
           '</div></td>' +
           '<td class="px-5 py-3.5 text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(serviceLabel) + '</td>' +
-          '<td class="px-5 py-3.5 text-right font-semibold tabular-nums text-[rgb(var(--mgt-foreground))]">' + escHtml(price || '—') + '</td>' +
+          '<td class="px-5 py-3.5 text-right font-semibold tabular-nums text-[rgb(var(--mgt-foreground))]">' + escHtml(totalStr) + '</td>' +
           '<td class="px-5 py-3.5 text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(dateStr) + '</td>' +
           '<td class="px-5 py-3.5 tabular-nums text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(formatLiveTime(o.createdAt)) + '</td>' +
           '<td class="px-5 py-3.5 text-center"><span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-accent)/0.15)] text-[rgb(var(--mgt-accent))]"><span class="w-1.5 h-1.5 rounded-full bg-[rgb(var(--mgt-accent))]"></span>Live · En cours</span></td>' +

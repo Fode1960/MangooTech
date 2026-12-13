@@ -3251,6 +3251,40 @@ function boutiqueOrderForId(id) {
   return boutiqueOrders.find(function (o) { return o && (o.id === i || o.orderNo === i); }) || null;
 }
 
+// Forme attendue par le module « Commandes » (dashboard-orders.html), qui lit
+// GET /api/orders via MangooVendor.fetchServerOrders(). Normalise aussi bien les
+// commandes boutique classiques que les commandes live persistées dans
+// boutiqueOrders, pour un rendu unique (produit, total, statut, date).
+function mapOrderForDashboard(o) {
+  const items = Array.isArray(o.items) ? o.items : [];
+  const service = items.length
+    ? items.map(function (it) { return it && it.qty > 1 ? (String(it.name || 'Produit') + ' × ' + it.qty) : String(it.name || 'Produit'); }).join(' ; ')
+    : String(o.product || o.service || 'Produit');
+  const total = Math.round(Number(o.total != null ? o.total : (o.subtotal != null ? o.subtotal : 0)) || 0);
+  const status = (o.status === 'en_attente' || o.status === 'en-cours') ? 'commandee' : (o.status || 'commandee');
+  return {
+    id: o.id || o.orderId || o.orderNo || '',
+    orderNo: o.orderNo || o.id || '',
+    vendorId: o.vendorId || '',
+    clientName: o.clientName || 'Client',
+    clientPhone: o.clientPhone || '',
+    clientEmail: o.clientEmail || '',
+    clientCity: o.clientCity || '',
+    service: service,
+    amount: total ? (String(total) + ' FCFA') : '—',
+    amountN: total,
+    subtotal: Math.round(Number(o.subtotal || total) || 0),
+    total: total,
+    fulfillment: o.fulfillment || (o.delivery === 'Retrait' ? 'retrait' : 'livraison'),
+    delivery: o.delivery || '',
+    address: o.address || '',
+    addressNotes: o.addressNotes || '',
+    status: status,
+    source: o.source || '',
+    createdAt: o.createdAt || null
+  };
+}
+
 /* ------------------------------------------------------------------ *
  *  Mangoo Négociation — module IA déterministe (sans LLM / clé API)
  *  ------------------------------------------------------------------ *
@@ -5379,33 +5413,64 @@ function handleLiveOrder(ws, msg) {
   const room = roomForWs(ws);
   if (!room) return;
   room.orders += 1;
+  const orderId = 'LIVE-' + String(room.orders).padStart(3, '0');
   const fromId = ws.meta.id;
-  const fromName = ws.meta.name || 'Client';
-  const product = String(msg.product || 'Produit').slice(0, 120);
-  const price = String(msg.price || '').slice(0, 40);
-  const priceNum = Math.max(0, Math.round(Number(msg.priceNum) || 0));
-  const quantity = Math.max(1, Math.min(99, parseInt(msg.quantity, 10) || 1));
-  const delivery = String(msg.delivery || 'Livraison').slice(0, 40);
+  const fromName = String((msg && msg.clientName) || ws.meta.name || 'Client');
+  const product = String((msg && msg.product) || 'Produit').slice(0, 120);
+  const price = String((msg && msg.price) || '').slice(0, 40);
+  const priceNum = Math.max(0, Math.round(Number(msg && msg.priceNum) || 0));
+  const quantity = Math.max(1, Math.min(99, parseInt(msg && msg.quantity, 10) || 1));
+  const delivery = String((msg && msg.delivery) || 'Livraison').slice(0, 40);
+  const fulfillment = delivery === 'Retrait' ? 'retrait' : 'livraison';
+  const deliveryFee = fulfillment === 'livraison' ? Math.max(0, Math.round(Number(msg && msg.deliveryFee) || 500)) : 0;
+  const subtotal = priceNum * quantity;
+  const total = Math.max(0, Math.round(Number(msg && msg.total) || 0)) || (subtotal + deliveryFee);
   const order = {
-    orderId: 'LIVE-' + String(room.orders).padStart(3, '0'),
+    id: orderId,
+    orderId: orderId,
+    orderNo: orderId,
     vendorId: room.vendorId,
     clientId: fromId,
     clientName: fromName,
+    clientPhone: String((msg && msg.clientPhone) || '').trim(),
+    clientEmail: String((msg && msg.clientEmail) || '').trim(),
+    clientCity: String((msg && msg.clientCity) || '').trim(),
+    items: [{ productId: '', name: product, price: priceNum, qty: quantity, lineTotal: priceNum * quantity }],
     product,
     price,
     priceNum,
     quantity,
+    subtotal,
+    deliveryFee,
+    total,
     delivery,
+    fulfillment,
+    address: String((msg && msg.address) || '').trim(),
     source: 'live',
     status: 'commandee',
-    createdAt: nowIso()
+    createdAt: nowIso(),
+    updatedAt: nowIso()
   };
   liveOrdersLog.push(order);
-  broadcastToRoom(room, {
+  // Persiste la commande live dans l'historique boutique partagé : elle doit
+  // apparaître dans le module « Commandes » (GET /api/orders) comme n'importe
+  // quelle commande boutique, et rester visible après un rechargement.
+  boutiqueOrders.unshift(order);
+  saveBoutiqueOrders();
+
+  // Notification temps réel. On sépare les destinataires : le vendeur reçoit la
+  // version complète (coordonnées du client pour le suivi), les spectateurs ne
+  // reçoivent qu'un résumé sans données personnelles.
+  const minimal = {
     type: 'live-order',
     fromName, product, price, priceNum, quantity, delivery,
-    orders: room.orders,
-    liveOrder: order
+    orders: room.orders
+  };
+  const full = Object.assign({}, minimal, { liveOrder: order });
+  const vws = vendorWsOf(room);
+  if (vws && vws !== ws) send(vws, full);
+  room.viewers.forEach(function (viewerWs) {
+    if (viewerWs && viewerWs !== ws) send(viewerWs, minimal);
   });
 }
 
@@ -5788,6 +5853,36 @@ function handleHttp(req, res) {
   if (urlPath === '/orders/live') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ orders: liveOrdersLog }));
+    return;
+  }
+  if (urlPath === '/api/orders' && req.method === 'GET') {
+    // Source de vérité du module « Commandes » (dashboard-orders.html). Retourne
+    // les commandes boutique + live du vendeur authentifié, normalisées.
+    const user = userFromReq(req);
+    if (!user || !isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non authentifié' })); return; }
+    const vendorId = routingIdForUser(user);
+    const list = boutiqueOrders
+      .filter(function (o) { return o && canonicalRoutingId(o.vendorId) === vendorId; })
+      .map(mapOrderForDashboard);
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, orders: list }));
+    return;
+  }
+  if (urlPath === '/api/orders/status' && req.method === 'POST') {
+    const user = userFromReq(req);
+    if (!user || !isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non authentifié' })); return; }
+    const vendorId = routingIdForUser(user);
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const id = String(body.id || '').replace(/^#/, '');
+      const target = boutiqueOrders.find(function (o) { return o && (o.id === id || o.orderId === id || o.orderNo === id) && canonicalRoutingId(o.vendorId) === vendorId; });
+      if (!target) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande introuvable.' })); return; }
+      const status = String(body.status || '');
+      if (status) { target.status = status; target.updatedAt = nowIso(); saveBoutiqueOrders(); }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
+    });
     return;
   }
   if (urlPath === '/live-status') {

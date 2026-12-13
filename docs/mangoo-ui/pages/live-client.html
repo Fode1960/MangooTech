@@ -417,6 +417,15 @@ html.dark {
           </div>
         </div>
 
+        <!-- Mes commandes (historique local du spectateur) -->
+        <div id="my-orders" class="hidden border-b border-[rgb(var(--mgt-border))] bg-[rgb(var(--mgt-background))]">
+          <div class="flex items-center gap-2 px-4 py-2 border-b border-[rgb(var(--mgt-border))]">
+            <i data-lucide="receipt" class="w-4 h-4 text-[rgb(var(--mgt-accent))]"></i>
+            <h3 class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">Mes commandes</h3>
+          </div>
+          <div id="my-orders-list" class="max-h-44 overflow-y-auto px-4 py-2 space-y-2 no-scrollbar"></div>
+        </div>
+
         <!-- Chat -->
         <div class="flex-1 flex flex-col min-h-0">
           <div class="flex items-center justify-between px-4 py-2.5 border-b border-[rgb(var(--mgt-border))] shrink-0">
@@ -843,10 +852,20 @@ html.dark {
         pc.ontrack = function (e) {
           var track = e.track;
           if (track.kind !== 'video') return;
-          var stream = (e.streams && e.streams[0]) || null;
+          // e.streams peut être vide selon le navigateur : reconstruit un flux
+          // à partir de la piste reçue pour ne jamais perdre la vidéo.
+          var stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
           // Le flux caméra contient l'audio (micro), le flux écran n'en a pas.
-          var hasAudio = stream && stream.getAudioTracks().length > 0;
-          if (hasAudio) { cameraStream = stream; } else { screenStream = stream; }
+          var hasAudio = stream.getAudioTracks().length > 0;
+          if (hasAudio) {
+            cameraStream = stream;
+          } else if (!cameraStream) {
+            // Pas encore de caméra identifiée (e.streams vide) : on considère
+            // ce flux vidéo comme la caméra du présentateur.
+            cameraStream = stream;
+          } else {
+            screenStream = stream;
+          }
 
           track.onended = function () {
             if (screenStream && !screenStream.getVideoTracks().some(function (t) { return t.readyState === 'live'; })) screenStream = null;
@@ -1218,6 +1237,29 @@ html.dark {
         } catch (e) {}
       }
 
+      // Affiche l'historique local des commandes du spectateur (sous la vidéo).
+      function renderMyOrders() {
+        var wrap = $('my-orders');
+        var list = $('my-orders-list');
+        if (!wrap || !list) return;
+        var orders = [];
+        try { if (window.MangooClient && window.MangooClient.getMyOrders) orders = window.MangooClient.getMyOrders(); } catch (e) {}
+        if (!orders.length) { wrap.classList.add('hidden'); return; }
+        wrap.classList.remove('hidden');
+        list.innerHTML = orders.map(function (o) {
+          var label = o.service || ((o.items && o.items[0]) ? o.items[0].name : 'Commande');
+          var qty = (o.items && o.items[0] && Number(o.items[0].qty) > 1) ? (' × ' + o.items[0].qty) : '';
+          var amt = (typeof o.amountN === 'number') ? (o.amountN + ' FCFA') : (o.amount || '—');
+          var st = o.status === 'en-cours' ? 'En cours' : (o.status || 'En cours');
+          return '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[rgb(var(--mgt-muted))]">' +
+            '<div class="min-w-0"><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))] truncate">' + escHtml(label + qty) + '</p>' +
+            '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + escHtml((o.date || '') + (o.time ? ' · ' + o.time : '')) + '</p></div>' +
+            '<div class="text-right shrink-0"><p class="text-sm font-semibold tabular-nums text-[rgb(var(--mgt-foreground))]">' + escHtml(amt) + '</p>' +
+            '<p class="text-xs text-[rgb(var(--mgt-accent))]">' + escHtml(st) + '</p></div>' +
+            '</div>';
+        }).join('');
+      }
+
       // Déclenche le paiement (Wave / Orange Money) après validation de l'adresse.
       function payOrder(priceNum, deliveryFee, totalAmount, ci, address) {
         if (!window.MangooPayment || typeof window.MangooPayment.collect !== 'function') {
@@ -1245,6 +1287,7 @@ html.dark {
         }).then(function (res) {
           // Mode démonstration / OTP : pas de redirection, on enregistre localement.
           recordLocalOrder(totalAmount, ci, address);
+          renderMyOrders();
           flashOrdered();
           toast('Commande confirmée. Le vendeur vous contactera pour la ' + (orderDelivery === 'Livraison' ? 'livraison' : 'récupération') + '.');
         }).catch(function (err) {
@@ -1323,7 +1366,14 @@ html.dark {
             price: currentPinned.price,
             priceNum: priceNum,
             quantity: orderQuantity,
-            delivery: orderDelivery
+            delivery: orderDelivery,
+            deliveryFee: deliveryFee,
+            total: totalAmount,
+            address: addr,
+            clientName: ci.name,
+            clientPhone: ci.phone,
+            clientEmail: ci.email,
+            clientCity: ci.city
           });
           payOrder(priceNum, deliveryFee, totalAmount, ci, addr);
         }
@@ -1376,6 +1426,7 @@ html.dark {
       $('delivery-livraison').addEventListener('click', function () { setDelivery('Livraison'); });
       $('delivery-retrait').addEventListener('click', function () { setDelivery('Retrait'); });
 
+      renderMyOrders();
       connect();
       setVendorName(TARGET_NAME);
       lucide.createIcons();
