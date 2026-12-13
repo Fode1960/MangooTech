@@ -327,6 +327,9 @@ html.dark {
       <button id="btn-leave-live" class="hidden shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-50 text-red-600 active:scale-95 transition-transform" title="Quitter le live">
         <i data-lucide="log-out" class="w-4 h-4"></i>
       </button>
+      <a id="btn-back-dashboard" href="./client-dashboard.html" class="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-foreground))] active:scale-95 transition-transform" title="Retour au Dashboard" aria-label="Retour au Dashboard">
+        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+      </a>
     </header>
 
     <!-- ===== CONTENU ===== -->
@@ -1000,7 +1003,7 @@ html.dark {
       endCall();
       closeVideo();
       showOffline();
-      toast('Vous avez quitté le live');
+      window.location.href = './client-dashboard.html';
     }
 
     /* -------- Appel privé (client <-> vendeur) -------- */

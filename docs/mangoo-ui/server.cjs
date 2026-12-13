@@ -8398,6 +8398,61 @@ function handleHttp(req, res) {
     return { error: 'Code invalide ou expiré.' };
   }
 
+  if (urlPath === '/api/boutique/direct-order') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const rawItems = Array.isArray(body.items) ? body.items : [];
+      const items = rawItems.map(function (it) {
+        const qty = Math.max(1, Math.round(Number((it && it.qty) || 1)));
+        const price = Math.max(0, Math.round(Number((it && it.price) || 0)));
+        const name = String((it && it.name) || 'Article').trim();
+        return { productId: String((it && (it.productId || it.id)) || '').trim(), name: name, price: price, qty: qty, lineTotal: price * qty };
+      }).filter(function (it) { return it.name && it.qty > 0; });
+      if (!items.length) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Panier vide.' })); return; }
+
+      const subtotal = items.reduce(function (s, it) { return s + it.lineTotal; }, 0);
+      const fulfillment = String(body.fulfillment || '').trim() === 'livraison' ? 'livraison' : 'retrait';
+      const deliveryFee = fulfillment === 'livraison' ? Math.max(0, Math.round(Number(body.deliveryFee) || 500)) : 0;
+      const total = Math.max(0, Math.round(Number(body.total) || 0)) || (subtotal + deliveryFee);
+
+      const vendorId = canonicalRoutingId(String(body.vendorId || ''));
+      const vendorName = String(body.vendorName || '').trim() || 'Boutique';
+      const orderNo = 'CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+      const user = userFromReq(req);
+      const order = {
+        id: 'cmd-' + crypto.randomBytes(6).toString('hex'),
+        orderNo: orderNo,
+        orderId: orderNo,
+        vendorId: vendorId,
+        vendorName: vendorName,
+        clientId: user ? user.id : '',
+        clientName: String(body.clientName || '').trim() || 'Client',
+        clientPhone: String(body.clientPhone || '').trim(),
+        clientEmail: String(body.clientEmail || '').trim(),
+        clientCity: String(body.clientCity || '').trim(),
+        deviceId: String(body.deviceId || '').trim(),
+        items: items,
+        subtotal: subtotal,
+        deliveryFee: deliveryFee,
+        total: total,
+        fulfillment: fulfillment,
+        address: String(body.address || '').trim(),
+        payment: String(body.payment || '').trim() || 'Mobile money',
+        source: 'boutique',
+        status: 'commandee',
+        createdAt: nowIso(),
+        updatedAt: nowIso()
+      };
+      boutiqueOrders.unshift(order);
+      saveBoutiqueOrders();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo }));
+    });
+    return;
+  }
+
   if (urlPath === '/api/boutique/order') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
     readJsonBody(req, function (err, body) {

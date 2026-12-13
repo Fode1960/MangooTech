@@ -1433,6 +1433,36 @@ window.__mgtInitBoutique = function () {
         });
       }
 
+      // Persiste aussi la commande côté serveur pour qu'elle remonte dans la
+      // « Vue d'ensemble » et les « Commandes » du vendeur (y compris en mode
+      // démo). En live, la commande est déjà enregistrée par le settlement :
+      // on évite un doublon.
+      if (!liveSettlement) {
+        try {
+          fetch('/api/boutique/direct-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              vendorId: vendorId,
+              vendorName: vendorName,
+              items: orderItems.map(function (it) {
+                return { productId: it.productId || it.id || '', name: it.name, price: it.price, qty: it.qty };
+              }),
+              fulfillment: orderFulfillment,
+              deliveryFee: orderFulfillment === 'livraison' ? deliveryFee() : 0,
+              total: orderTotal,
+              clientName: clientName,
+              clientPhone: clientPhone,
+              clientEmail: clientEmail,
+              clientCity: clientCity,
+              address: pendingAddress || '',
+              payment: lastOrder.payment,
+              deviceId: deviceId()
+            })
+          }).catch(function () { /* non bloquant : la commande reste visible côté client */ });
+        } catch (e) { /* non bloquant */ }
+      }
+
       // Crédite le solde du vendeur (DAN Boutique) au paiement de la commande.
       // En live, ce crédit est déjà appliqué côté serveur par le settlement
       // (net de commission) : on évite un double-crédit local.

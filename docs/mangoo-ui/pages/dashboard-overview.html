@@ -779,7 +779,9 @@ html.dark {
         if (ch) ch.textContent = 'Ventes récentes';
       }
 
-      // 4) Dernières ventes (produits au lieu de prestations)
+      // 4) Dernières ventes : commandes serveur (source de vérité) fusionnées
+      // avec le repli local, pour que les commandes directes en boutique soient
+      // visibles ici comme dans le module « Commandes ».
       var cTitle = null, list = null;
       var hs = document.querySelectorAll('main h2');
       for (var i = 0; i < hs.length; i++) {
@@ -793,29 +795,27 @@ html.dark {
       }
       if (cTitle) cTitle.textContent = 'Dernières ventes';
       if (list) {
-        // Commandes réellement passées par les clients (aucune donnée démo).
-        var realOrders = (window.MangooVendor && window.MangooVendor.ordersForVendor) ? window.MangooVendor.ordersForVendor(vendor) : [];
-        var realItems = realOrders.slice(0, 5).map(function (o) {
-          var statusLabel = o.status === 'livree' ? 'Livrée' : (o.status === 'annulee' ? 'Annulée' : 'À livrer');
-          var colorKey = o.status === 'livree' ? 'success' : (o.status === 'annulee' ? 'error' : 'accent');
-          var dateTime = '';
-          if (window.MangooVendor && window.MangooVendor.formatDate && window.MangooVendor.formatTime) {
-            var ts = o.createdAt || o.ts || null;
-            var tzRef = o.clientTz || o.buyerTz || o.clientCity || o.buyerCity || o.city;
-            if (ts) dateTime = window.MangooVendor.formatDate(ts, tzRef) + ' · ' + window.MangooVendor.formatTime(ts, tzRef);
-            else if (o.date) dateTime = o.date + (o.time ? ' · ' + o.time : '');
-          }
-          return [o.service || 'Produit', 'Commande #' + o.id, o.amount || '', statusLabel, colorKey, dateTime];
-        });
-        if (!realItems.length) { /* conserve l'empty state */ }
-        else {
+        var colors = {
+          accent: 'bg-[rgb(var(--mgt-accent)/0.15)] text-[rgb(var(--mgt-accent))]',
+          success: 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]',
+          error: 'bg-[rgb(var(--mgt-error)/0.15)] text-[rgb(var(--mgt-error))]'
+        };
+        function renderRecent(orders) {
+          var realItems = (orders || []).slice(0, 5).map(function (o) {
+            var statusLabel = o.status === 'livree' ? 'Livrée' : (o.status === 'annulee' ? 'Annulée' : 'À livrer');
+            var colorKey = o.status === 'livree' ? 'success' : (o.status === 'annulee' ? 'error' : 'accent');
+            var dateTime = '';
+            if (window.MangooVendor && window.MangooVendor.formatDate && window.MangooVendor.formatTime) {
+              var ts = o.createdAt || o.ts || null;
+              var tzRef = o.clientTz || o.buyerTz || o.clientCity || o.buyerCity || o.city;
+              if (ts) dateTime = window.MangooVendor.formatDate(ts, tzRef) + ' · ' + window.MangooVendor.formatTime(ts, tzRef);
+              else if (o.date) dateTime = o.date + (o.time ? ' · ' + o.time : '');
+            }
+            return [o.service || 'Produit', 'Commande #' + o.id, o.amount || '', statusLabel, colorKey, dateTime];
+          });
+          if (!realItems.length) return; // conserve l'empty state
           var empty = list.querySelector('#recent-orders-empty');
           if (empty) empty.remove();
-          var colors = {
-            accent: 'bg-[rgb(var(--mgt-accent)/0.15)] text-[rgb(var(--mgt-accent))]',
-            success: 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]',
-            error: 'bg-[rgb(var(--mgt-error)/0.15)] text-[rgb(var(--mgt-error))]'
-          };
           list.innerHTML = realItems.map(function (it) {
             var dt = it[5] ? '<p class="text-[11px] text-[rgb(var(--mgt-muted-foreground))] tabular-nums">' + escHtml(it[5]) + '</p>' : '';
             return '<div class="flex items-center justify-between p-3 rounded-lg bg-[rgb(var(--mgt-muted))]">'
@@ -824,6 +824,28 @@ html.dark {
               + '<div class="text-right ml-3"><p class="text-sm font-semibold tabular-nums text-[rgb(var(--mgt-foreground))]">' + escHtml(it[2]) + '</p>'
               + '<span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-xs font-semibold ' + colors[it[4]] + '">' + escHtml(it[3]) + '</span></div></div>';
           }).join('');
+        }
+
+        // Repli immédiat : commandes déjà enregistrées localement.
+        var localOrders = (window.MangooVendor && window.MangooVendor.ordersForVendor) ? window.MangooVendor.ordersForVendor(vendor) : [];
+        renderRecent(localOrders);
+
+        // Source de vérité : GET /api/orders (commandes live + boutique).
+        if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+          window.MangooVendor.fetchServerOrders(function (res) {
+            var serverOrders = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+            if (!serverOrders.length) return;
+            var seen = {};
+            var merged = [];
+            serverOrders.concat(localOrders).forEach(function (o) {
+              if (!o) return;
+              var key = String(o.orderNo || o.id || '');
+              if (!key || seen[key]) return;
+              seen[key] = true;
+              merged.push(o);
+            });
+            renderRecent(merged);
+          });
         }
       }
 
