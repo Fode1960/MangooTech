@@ -2011,10 +2011,28 @@ window.__mgtInitBoutique = function () {
   }
 
   function submitRating(n) {
+    // Identifie l'auteur de la note pour que l'avis apparaisse nommément dans
+    // le dashboard « Avis clients » du vendeur (au lieu d'un simple total).
+    var clientName = '';
+    var clientId = '';
+    try {
+      if (window.MangooClient && window.MangooClient.getUser) {
+        var _u = window.MangooClient.getUser();
+        clientName = _u.fullName || _u.name || '';
+        clientId = _u.id || _u.userId || '';
+      }
+      if (!clientName) {
+        var _s = JSON.parse(localStorage.getItem('mgt_user') || 'null');
+        if (_s) {
+          clientName = _s.fullName || _s.name || '';
+          clientId = _s.id || _s.userId || '';
+        }
+      }
+    } catch (e) {}
     fetch('/api/vendor-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'rate', vendorId: vendorId, rating: n })
+      body: JSON.stringify({ action: 'rate', vendorId: vendorId, rating: n, clientName: clientName, clientId: clientId })
     }).then(function (r) { return r.json(); }).then(function (data) {
       if (data && data.ok) {
         currentRating = data.rating;

@@ -8195,6 +8195,25 @@ function handleHttp(req, res) {
           const avg = Math.round((r.sum / r.count) * 10) / 10;
           doc.rating = avg;
           doc.ratingCount = r.count;
+
+          // Répartition par étoile (alimente « Répartition des notes » du dashboard).
+          const dist = doc.ratingDistribution || (doc.ratingDistribution = { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 });
+          dist[String(val)] = (Number(dist[String(val)]) || 0) + 1;
+
+          // Avis individuel (alimente « Avis récents » du dashboard). Chaque note
+          // est conservée avec son auteur, sa date et un éventuel commentaire, afin
+          // que le vendeur voie réellement qui l'a noté au lieu d'un simple total.
+          const reviews = Array.isArray(doc.reviews) ? doc.reviews : (doc.reviews = []);
+          reviews.unshift({
+            id: 'rev-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+            clientName: String(body.clientName || body.client || '').trim().slice(0, 80) || 'Client',
+            clientId: String(body.clientId || '').slice(0, 120),
+            rating: val,
+            comment: String(body.comment || '').trim().slice(0, 2000),
+            createdAt: new Date().toISOString()
+          });
+          if (reviews.length > 200) reviews.length = 200;
+
           doc.updatedAt = new Date().toISOString();
           saveVendorConfig();
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

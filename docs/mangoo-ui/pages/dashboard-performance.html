@@ -560,11 +560,7 @@ html.dark {
               <p id="chart-period-label" class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-0.5">30 derniers jours</p>
             </div>
           </div>
-          <div class="flex flex-col items-center justify-center py-12 text-center">
-            <i data-lucide="bar-chart-3" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i>
-            <p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p>
-            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Les statistiques de performance apparaîtront ici dès que votre profil recevra des vues.</p>
-          </div>
+          <div id="perf-chart" class="w-full"></div>
         </div>
 
       </main>
@@ -592,12 +588,21 @@ html.dark {
     }, 2400);
   }
 
-  // Aucune donnée de démonstration en production : les indicateurs restent à
-  // zéro tant qu'aucune statistique réelle n'est disponible.
+  // Indicateurs reliés aux vraies sources de la plateforme :
+  //   - commandes / CA / panier moyen  → GET /api/orders (commandes boutique + live)
+  //   - avis reçus                      → vendor-config (reviews / ratingCount)
+  //   - appels reçus                    → GET /api/calls
+  //   - vues & clics                    → vendor-config (découverte : impressions/clics)
+  // La période (7/30/90 j) filtre commandes, appels et avis par date.
   var periods = { '7': '7 derniers jours', '30': '30 derniers jours', '90': '90 derniers jours' };
   var currentPeriod = '30';
+  var ordersList = [];
+  var callsList = [];
+  var config = {};
   var filter = document.getElementById('perf-period-filter');
   var buttons = filter ? filter.querySelectorAll('[data-period]') : [];
+
+  function token() { try { return localStorage.getItem('mgt_token') || ''; } catch (e) { return ''; } }
 
   function setActive(period) {
     buttons.forEach(function (btn) {
@@ -618,32 +623,155 @@ html.dark {
     if (node) { node.innerHTML = value; }
   }
 
+  function num(n) { return (Number(n) || 0).toLocaleString('fr-FR'); }
+
+  function inPeriod(iso, days) {
+    if (!iso) return true;
+    var t = Date.parse(iso);
+    if (isNaN(t)) return true;
+    return t >= (Date.now() - days * 86400000);
+  }
+
+  function isCancelled(o) {
+    var s = String(o && (o.status || '')).toLowerCase();
+    return s === 'annulee' || s === 'annulé' || s === 'cancelled' || s === 'annule';
+  }
+
+  function fetchOrders() {
+    return new Promise(function (resolve) {
+      if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+        window.MangooVendor.fetchServerOrders(function (res) {
+          ordersList = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+          resolve();
+        });
+      } else {
+        fetch('/api/orders', { headers: { 'Authorization': 'Bearer ' + token() } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { ordersList = (d && Array.isArray(d.orders)) ? d.orders : []; resolve(); })
+          .catch(function () { resolve(); });
+      }
+    });
+  }
+
+  function fetchConfig() {
+    var req;
+    if (window.MangooVendorConfig && typeof window.MangooVendorConfig.get === 'function') {
+      req = window.MangooVendorConfig.get();
+    } else {
+      // Repli : le serveur résout le vendeur depuis la session authentifiée.
+      req = fetch('/api/vendor-config', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + token() } }).then(function (r) { return r.json(); });
+    }
+    return req.then(function (res) { config = (res && res.config) || {}; }).catch(function () { config = {}; });
+  }
+
+  function fetchCalls() {
+    return fetch('/api/calls', { headers: { 'Authorization': 'Bearer ' + token() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { callsList = (d && Array.isArray(d.calls)) ? d.calls : []; })
+      .catch(function () { callsList = []; });
+  }
+
+  function reviewsInPeriod(days) {
+    var revs = Array.isArray(config.reviews) ? config.reviews : null;
+    if (revs) return revs.filter(function (r) { return inPeriod(r && r.createdAt, days); }).length;
+    return Number(config.ratingCount) || 0;
+  }
+
+  function renderChart(vues, conversions) {
+    var chart = document.getElementById('perf-chart');
+    if (!chart) return;
+    var max = Math.max(vues, conversions, 1);
+    function bar(label, value, color) {
+      var pct = Math.max(4, Math.round((value / max) * 100));
+      return '<div class="flex items-center gap-3">' +
+        '<span class="text-xs w-32 shrink-0 text-[rgb(var(--mgt-muted-foreground))]">' + label + '</span>' +
+        '<div class="flex-1 h-4 rounded-full bg-[rgb(var(--mgt-muted))]" style="overflow:hidden;"><div style="height:100%;width:' + pct + '%;background:' + color + ';border-radius:9999px;"></div></div>' +
+        '<span class="text-sm font-semibold tabular-nums w-16 text-right text-[rgb(var(--mgt-foreground))]">' + num(value) + '</span>' +
+        '</div>';
+    }
+    chart.innerHTML = '<div class="w-full max-w-lg mx-auto space-y-3 py-4">' +
+      bar('Vues', vues, 'rgb(var(--mgt-primary))') +
+      bar('Conversions', conversions, 'rgb(var(--mgt-accent))') +
+      '</div>';
+  }
+
+  function renderPeriod() {
+    var days = Number(currentPeriod) || 30;
+    var orders = ordersList.filter(function (o) { return !isCancelled(o) && inPeriod(o && o.createdAt, days); });
+    var commandes = orders.length;
+    var ca = orders.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
+    var panier = commandes ? Math.round(ca / commandes) : 0;
+    var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inPeriod(c.at, days); }).length;
+    var avis = reviewsInPeriod(days);
+
+    var vues = Number(config.decouverte && config.decouverte.impressions) || Number(config.rapports && config.rapports.views) || 0;
+    var clics = Number(config.decouverte && config.decouverte.clics) || 0;
+    var conversion = vues > 0 ? Math.round((commandes / vues) * 1000) / 10 : 0;
+
+    setText('kpi-vues', num(vues));
+    setText('kpi-clics', num(clics));
+    setText('kpi-appels', num(appels));
+    setText('kpi-conversion', String(conversion).replace('.', ',') + ' %');
+    setHtml('kpi-ca', num(ca) + ' <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>');
+    setText('kpi-commandes', num(commandes));
+    setHtml('kpi-panier', num(panier) + ' <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>');
+    setText('kpi-avis', num(avis));
+    setText('perf-header-period', periods[currentPeriod]);
+    setText('kpi-ca-period', periods[currentPeriod]);
+    setText('chart-period-label', periods[currentPeriod]);
+    setActive(currentPeriod);
+    renderChart(vues, commandes);
+  }
+
   function applyPeriod(period) {
     currentPeriod = period;
-    setText('kpi-vues', '0');
-    setText('kpi-clics', '0');
-    setText('kpi-appels', '0');
-    setText('kpi-conversion', '0 %');
-    setHtml('kpi-ca', '0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>');
-    setText('kpi-commandes', '0');
-    setHtml('kpi-panier', '0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>');
-    setText('kpi-avis', '0');
-    setText('perf-header-period', periods[period]);
-    setText('kpi-ca-period', periods[period]);
-    setText('chart-period-label', periods[period]);
-    setActive(period);
+    renderPeriod();
   }
 
   buttons.forEach(function (btn) {
     btn.addEventListener('click', function () { applyPeriod(btn.getAttribute('data-period')); });
   });
-  applyPeriod('30');
 
   var exportBtn = document.getElementById('perf-export');
   if (exportBtn) {
     exportBtn.addEventListener('click', function () {
-      toast('Aucune donnée à exporter pour le moment');
+      var days = Number(currentPeriod) || 30;
+      var orders = ordersList.filter(function (o) { return !isCancelled(o) && inPeriod(o && o.createdAt, days); });
+      var ca = orders.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
+      var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inPeriod(c.at, days); }).length;
+      var lines = ['Indicateur;Valeur'];
+      lines.push('Vues du profil;' + (Number(config.decouverte && config.decouverte.impressions) || 0));
+      lines.push('Clics;' + (Number(config.decouverte && config.decouverte.clics) || 0));
+      lines.push('Appels reçus;' + appels);
+      lines.push('Commandes;' + orders.length);
+      lines.push('Chiffre d\'affaires (FCFA);' + ca);
+      lines.push('Panier moyen (FCFA);' + (orders.length ? Math.round(ca / orders.length) : 0));
+      lines.push('Avis reçus;' + reviewsInPeriod(days));
+      var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'performance-' + currentPeriod + 'j.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      toast('Export CSV généré');
     });
+  }
+
+  function start() {
+    Promise.all([fetchOrders(), fetchConfig(), fetchCalls()]).then(function () {
+      renderPeriod();
+    }).catch(function () {
+      renderPeriod();
+    });
+  }
+
+  // Attend la fin du parsing : les modules MangooVendor / MangooVendorConfig
+  // (chargés en bas de page) sont alors disponibles pour résoudre l'identité.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
   }
 })();
 </script>
@@ -676,6 +804,7 @@ html.dark {
 </script>
 
 <script src="../assets/mangoo-demo-sandbox.js"></script><script src="../assets/mangoo-vendor.js"></script>
+<script src="../assets/mangoo-vendor-config.js"></script>
 <script src="../assets/mangoo-dashboard-shell.js"></script>
 </body>
 </html>
