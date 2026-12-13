@@ -446,6 +446,7 @@ html.dark {
       </main>
     </div>
     <script>lucide.createIcons();</script>
+<script src="../assets/mangoo-vendor-config.js"></script>
 <script>
 (function () {
   function toast(message) {
@@ -728,10 +729,12 @@ html.dark {
   function hydrate(res) {
     cfg = (res && res.config) || {};
     var r = cfg.rapports || {};
-    if (r.generated != null) { data['30'].generated = String(r.generated); }
-    if (r.downloads != null) { data['30'].downloads = String(r.downloads); }
-    if (r.scheduled != null) { data['30'].scheduled = String(r.scheduled); }
-    if (r.storage != null) { data['30'].storage = String(r.storage).replace(' Mo', ''); }
+    ['7', '30', '90'].forEach(function (p) {
+      if (r.generated != null) { data[p].generated = String(r.generated); }
+      if (r.downloads != null) { data[p].downloads = String(r.downloads); }
+      if (r.scheduled != null) { data[p].scheduled = String(r.scheduled); }
+      if (r.storage != null) { data[p].storage = String(r.storage).replace(' Mo', ''); }
+    });
     applyPeriod(currentPeriod);
     wireDownloads();
     wireSchedule();
@@ -806,7 +809,6 @@ html.dark {
 </script>
 
 <script src="../assets/mangoo-demo-sandbox.js"></script><script src="../assets/mangoo-vendor.js"></script>
-<script src="../assets/mangoo-vendor-config.js"></script>
 <script src="../assets/mangoo-dashboard-shell.js"></script>
 </body>
 </html>

@@ -609,9 +609,13 @@ function populateFormSelects() {
 
 // ===== CHARGEMENT =====
 function loadServices() {
-  services = [];
-  renderServices();
-  return Promise.resolve();
+  return MangooPrestations.api.list(VENDOR_ID).then(function (list) {
+    services = Array.isArray(list) ? list : [];
+    renderServices();
+  }).catch(function () {
+    services = [];
+    renderServices();
+  });
 }
 
 // ===== RENDER GRID =====

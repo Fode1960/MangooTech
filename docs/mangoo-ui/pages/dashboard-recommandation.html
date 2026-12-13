@@ -347,7 +347,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   if (window.MangooVendorConfig) {
     MangooVendorConfig.get().then(function (res) {
       if (res && res.ok) {
-        currentConfig = {};
+        currentConfig = res.config || {};
         render();
       }
     }).catch(function () {});

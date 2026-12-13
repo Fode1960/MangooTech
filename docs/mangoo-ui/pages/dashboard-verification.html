@@ -388,8 +388,15 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     });
   }
 
-  currentConfig = {};
-  render();
+  if (window.MangooVendorConfig && typeof window.MangooVendorConfig.get === 'function') {
+    MangooVendorConfig.get().then(function (res) {
+      currentConfig = (res && res.ok && res.config) ? res.config : {};
+      render();
+    }).catch(function () { currentConfig = {}; render(); });
+  } else {
+    currentConfig = {};
+    render();
+  }
 })();
 </script>
 </body>

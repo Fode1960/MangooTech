@@ -602,6 +602,10 @@ html.dark {
     var score = Number(r.score) || 0;
     setText('ranking-score', String(score));
     renderFactors(r.factors);
+    var pos = Number(r.position) || 0;
+    setText('hero-position', String(pos));
+    setText('hero-position-title', pos ? (r.positionLabel || ('Vous êtes ' + pos + 'e de votre quartier')) : 'Aucun classement disponible');
+    setText('hero-position-total', pos ? ('/ ' + (totalFromLabel(r.positionLabel) || '')) : '/ 0');
   }
 
   function hydrate(res){

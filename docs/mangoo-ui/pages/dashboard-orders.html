@@ -1222,6 +1222,10 @@ html.dark {
 
       function addLiveOrder(o) {
         if (!o) return;
+        // Isolation vendeur : ne garder que les commandes live de ce vendeur.
+        const myId = (window.MangooVendor && typeof window.MangooVendor.connectedVendorId === 'function')
+          ? window.MangooVendor.connectedVendorId() : '';
+        if (myId && o.vendorId && String(o.vendorId) !== String(myId)) return;
         const key = String(o.id || o.orderId || ('LIVE-' + Date.now())).replace('#', '');
         if (orderData[key]) return;
         const name = o.clientName || 'Client live';

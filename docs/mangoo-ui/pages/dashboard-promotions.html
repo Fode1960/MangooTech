@@ -1205,7 +1205,11 @@ html.dark {
   function renderActiveOffer(list) {
     var box = document.getElementById('odj-active');
     if (!box) return;
-    var active = (list || []).filter(function (o) { return o.status === 'active'; });
+    var vid = (window.MangooVendor && typeof window.MangooVendor.connectedVendorId === 'function')
+      ? window.MangooVendor.connectedVendorId() : '';
+    var active = (list || []).filter(function (o) {
+      return o.status === 'active' && (!vid || !o.vendorId || String(o.vendorId) === String(vid));
+    });
     if (!active.length) {
       box.innerHTML = '<div class="flex items-center gap-3 rounded-lg border border-dashed border-[rgb(var(--mgt-border))] px-4 py-3">'
         + '<i data-lucide="megaphone" class="w-4 h-4 text-[rgb(var(--mgt-muted-foreground))]"></i>'
@@ -1233,7 +1237,7 @@ html.dark {
   }
 
   function loadActiveOffer() {
-    fetch('/api/offres-jour/active', { cache: 'no-store', headers: (window.MangooPayment ? MangooPayment.authHeaders() : {}) })
+    fetch('/api/offres-jour', { cache: 'no-store', headers: (window.MangooPayment ? MangooPayment.authHeaders() : {}) })
       .then(function (r) { return r.json(); })
       .then(function (d) { renderActiveOffer(d && d.ok && Array.isArray(d.offres) ? d.offres : []); })
       .catch(function () { renderActiveOffer([]); });
