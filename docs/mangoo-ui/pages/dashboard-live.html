@@ -697,6 +697,9 @@ html.dark {
       // Diffusion vidéo (caméra vendeur -> spectateurs)
       let localStream = null;
       let pcMap = {};
+      // Spectateurs ayant rejoint avant que la caméra ne soit prête : on garde
+      // leur id pour créer l'offre WebRTC dès que le flux est disponible.
+      let pendingViewers = {};
       const RTC_CONFIG = { iceServers: [
         { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
         { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
@@ -1289,6 +1292,7 @@ html.dark {
         }).then(function (stream) {
           localStream = stream;
           showLocalVideo();
+          flushPendingViewers();
         }).catch(function (err) {
           toast('Impossible d\'accéder à la caméra/micro : ' + (err && err.name ? err.name : 'erreur'));
           showLocalVideoFallback();
@@ -1398,13 +1402,26 @@ html.dark {
         toast('Partage d\'écran arrêté');
       }
 
+      function flushPendingViewers() {
+        if (!localStream) return;
+        Object.keys(pendingViewers).forEach(function (viewerId) {
+          createViewerOffer(viewerId);
+        });
+      }
       function createViewerOffer(viewerId, attempt) {
         if (!localStream) {
+          pendingViewers[viewerId] = true;
           const tries = attempt || 0;
-          if (tries < 5) setTimeout(function () { createViewerOffer(viewerId, tries + 1); }, 1000);
+          if (tries < 30) setTimeout(function () { createViewerOffer(viewerId, tries + 1); }, 1000);
           return;
         }
-        if (pcMap[viewerId]) { try { pcMap[viewerId].close(); } catch (e) {} }
+        delete pendingViewers[viewerId];
+        var prev = pcMap[viewerId];
+        if (prev) {
+          var cs = prev.connectionState;
+          if (cs === 'new' || cs === 'connecting' || cs === 'connected') return;
+          try { prev.close(); } catch (e) {}
+        }
         var pc;
         try { pc = new RTCPeerConnection(RTC_CONFIG); }
         catch (e) { pc = new RTCPeerConnection(); }
@@ -1440,6 +1457,7 @@ html.dark {
       function closeAllPeers() {
         Object.keys(pcMap).forEach(function (id) { try { pcMap[id].close(); } catch (e) {} });
         pcMap = {};
+        pendingViewers = {};
       }
 
       /* -------- Appel privé (client <-> vendeur) -------- */

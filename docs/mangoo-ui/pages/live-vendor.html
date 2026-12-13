@@ -285,6 +285,10 @@ html.dark {
       // Diffusion vidéo (caméra vendeur -> spectateurs)
       let localStream = null;
       let pcMap = {};
+      // Spectateurs ayant rejoint avant que la caméra du téléphone ne soit prête.
+      // On garde leur id pour créer l'offre WebRTC dès que le flux est disponible,
+      // sans dépendre du délai de retry (getUserMedia mobile peut dépasser 5 s).
+      let pendingViewers = {};
       const RTC_CONFIG = { iceServers: [
         { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
         { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
@@ -664,7 +668,7 @@ html.dark {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Caméra indisponible sur ce navigateur.'); showLocalVideoFallback(); return; }
         if (localStream) { updateLocalPreview(); return; }
         navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true })
-          .then(function (stream) { localStream = stream; updateLocalPreview(); })
+          .then(function (stream) { localStream = stream; updateLocalPreview(); flushPendingViewers(); })
           .catch(function (err) { toast('Accès caméra/micro refusé : ' + (err && err.name ? err.name : 'erreur')); showLocalVideoFallback(); });
       }
 
@@ -773,13 +777,31 @@ html.dark {
       }
 
       /* -------- WebRTC : un vendeur -> N spectateurs -------- */
+      function flushPendingViewers() {
+        if (!localStream) return;
+        Object.keys(pendingViewers).forEach(function (viewerId) {
+          createViewerOffer(viewerId);
+        });
+      }
       function createViewerOffer(viewerId, attempt) {
         if (!localStream) {
+          pendingViewers[viewerId] = true;
           var tries = attempt || 0;
-          if (tries < 5) setTimeout(function () { createViewerOffer(viewerId, tries + 1); }, 1000);
+          // getUserMedia mobile (caméra avant + 720p + micro) peut dépasser 5 s.
+          // On retente jusqu'à 30 s ; flushPendingViewers() crée aussi l'offre
+          // immédiatement dès que la caméra devient prête.
+          if (tries < 30) setTimeout(function () { createViewerOffer(viewerId, tries + 1); }, 1000);
           return;
         }
-        if (pcMap[viewerId]) { try { pcMap[viewerId].close(); } catch (e) {} }
+        delete pendingViewers[viewerId];
+        var prev = pcMap[viewerId];
+        if (prev) {
+          var cs = prev.connectionState;
+          // Offre déjà en cours pour ce spectateur : ne pas créer une seconde
+          // connexion (le retry + le flush peuvent se croiser).
+          if (cs === 'new' || cs === 'connecting' || cs === 'connected') return;
+          try { prev.close(); } catch (e) {}
+        }
         var pc;
         try { pc = new RTCPeerConnection(RTC_CONFIG); } catch (e) { pc = new RTCPeerConnection(); }
         pcMap[viewerId] = pc;
@@ -801,7 +823,7 @@ html.dark {
         if (screenTrack) pc.addTrack(screenTrack, screenStream);
       }
       function closeViewerPeer(viewerId) { var pc = pcMap[viewerId]; if (pc) { try { pc.close(); } catch (e) {} delete pcMap[viewerId]; } }
-      function closeAllPeers() { Object.keys(pcMap).forEach(function (id) { try { pcMap[id].close(); } catch (e) {} }); pcMap = {}; }
+      function closeAllPeers() { Object.keys(pcMap).forEach(function (id) { try { pcMap[id].close(); } catch (e) {} }); pcMap = {}; pendingViewers = {}; }
 
       /* -------- Appel privé (client <-> vendeur) -------- */
       function showCallOverlay(state) {

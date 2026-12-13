@@ -482,6 +482,8 @@ html.dark {
 
     // Réception du flux vidéo du vendeur (WebRTC)
     let pc = null;
+    let videoJoinTimer = null;
+    let videoJoinRetries = 0;
     const RTC_CONFIG = { iceServers: [
       { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
       { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
@@ -848,9 +850,29 @@ html.dark {
       var msg = { type: 'live-video-join' };
       if (TARGET_ROOM) msg.vendorId = TARGET_ROOM;
       send(msg);
+      // Sécurité : si aucune offre vidéo n'arrive (caméra du vendeur encore en
+      // cours d'initialisation sur téléphone), on relance la demande.
+      videoJoinRetries = 0;
+      clearTimeout(videoJoinTimer);
+      videoJoinTimer = setTimeout(maybeRejoinVideo, 8000);
+    }
+
+    function maybeRejoinVideo() {
+      clearTimeout(videoJoinTimer);
+      if (!wsReady || !isLive) return;
+      // Flux déjà en cours d'établissement ou reçu : inutile de relancer.
+      if (pc && (pc.connectionState === 'connecting' || pc.connectionState === 'connected')) return;
+      if (cameraStream || screenStream) return;
+      if (videoJoinRetries >= 3) return;
+      videoJoinRetries += 1;
+      var msg = { type: 'live-video-join' };
+      if (TARGET_ROOM) msg.vendorId = TARGET_ROOM;
+      send(msg);
+      videoJoinTimer = setTimeout(maybeRejoinVideo, 8000);
     }
 
     function handleVideoOffer(sdp) {
+      clearTimeout(videoJoinTimer);
       // Réutilise la connexion existante (renégociation quand l'écran est ajouté/retiré).
       if (!pc || pc.signalingState === 'closed') {
         try { pc = new RTCPeerConnection(RTC_CONFIG); }
@@ -860,6 +882,7 @@ html.dark {
           if (e.candidate) send({ type: 'live-video-ice', candidate: e.candidate });
         };
         pc.ontrack = function (e) {
+          clearTimeout(videoJoinTimer);
           var track = e.track;
           if (track.kind !== 'video') return;
           // e.streams peut être vide selon le navigateur : reconstruit un flux
@@ -917,6 +940,7 @@ html.dark {
     }
 
     function closeVideo() {
+      clearTimeout(videoJoinTimer);
       if (pc) { try { pc.close(); } catch (e) {} pc = null; }
       screenStream = null;
       cameraStream = null;
