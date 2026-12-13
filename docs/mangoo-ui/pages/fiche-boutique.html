@@ -364,7 +364,7 @@ html.dark {
         <!-- Infos Boutique -->
         <div class="flex flex-col items-center gap-3 md:items-start">
           <div class="flex flex-wrap items-center gap-3">
-            <h1 id="vendor-title" class="h1" style="color: rgb(var(--mgt-primary-foreground));">DAN Boutique</h1>
+            <h1 id="vendor-title" class="h1" style="color: rgb(var(--mgt-primary-foreground));">&nbsp;</h1>
             <span id="vendor-badge" class="inline-block rounded-full px-3 py-1 text-xs font-semibold" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">Boutique</span>
             <button id="boost-badge-hero" type="button" data-badge-audio="promo" class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold cursor-pointer transition-colors hover:brightness-110" style="display:none; background-color: rgb(var(--mgt-primary-100)); color: rgb(var(--mgt-primary-700)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans); border: 1px solid rgb(var(--mgt-primary-200));">
               <i data-lucide="tag" class="h-3.5 w-3.5"></i>
@@ -391,7 +391,7 @@ html.dark {
             <span class="hidden md:inline-block w-1 h-1 rounded-full" style="background-color: rgb(var(--mgt-primary-200));"></span>
             <span class="flex items-center gap-1.5 caption" style="color: rgb(var(--mgt-primary-100));">
               <i data-lucide="map-pin" class="h-3.5 w-3.5"></i>
-              <span id="vendor-city">Paris, France</span>
+              <span id="vendor-city">&nbsp;</span>
             </span>
           </div>
           <button id="welcome-listen-hero" type="button" class="mt-2 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans); box-shadow: 0 6px 18px rgba(15,23,42,.25);">
@@ -429,7 +429,7 @@ html.dark {
       </button>
       <span class="ml-auto hidden items-center gap-2 text-sm font-medium md:flex" style="color: rgb(var(--mgt-success)); font-family: var(--mgt-font-sans);">
         <span class="w-2 h-2 rounded-full" style="background-color: rgb(var(--mgt-success)); display: inline-block;"></span>
-        <span id="vendor-open">Ouvert aujourd'hui</span>
+        <span id="vendor-open">&nbsp;</span>
       </span>
     </div>
   </section>
@@ -457,7 +457,7 @@ html.dark {
             <div id="welcome-waveform" class="flex h-10 items-end gap-[3px]"></div>
             <div class="flex items-center justify-between mt-2">
               <span id="welcome-time" class="caption tabular-nums" style="color: rgb(var(--mgt-primary-700)); font-family: var(--mgt-font-sans);">0:00</span>
-              <span class="caption tabular-nums" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);">0:24</span>
+              <span id="welcome-total" class="caption tabular-nums" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);">—</span>
             </div>
           </div>
         </div>
@@ -481,7 +481,7 @@ html.dark {
       <div class="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 class="h2" style="color: rgb(var(--mgt-foreground));">Catalogue</h2>
-          <p class="body mt-1" style="color: rgb(var(--mgt-muted-foreground));" id="catalogue-count-label">12 produits disponibles</p>
+          <p class="body mt-1" style="color: rgb(var(--mgt-muted-foreground));" id="catalogue-count-label">Chargement…</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <div class="relative">
@@ -523,7 +523,7 @@ html.dark {
           <!-- Description -->
           <div>
             <h2 class="h3 mb-3" style="color: rgb(var(--mgt-foreground));">A propos</h2>
-            <p id="vendor-description" class="body" style="color: rgb(var(--mgt-muted-foreground));">Boutique de prêt-à-porter, accessoires et articles tendance au cœur de Paris.</p>
+            <p id="vendor-description" class="body" style="color: rgb(var(--mgt-muted-foreground));">&nbsp;</p>
           </div>
 
           <!-- Horaires d'ouverture -->
@@ -550,7 +550,7 @@ html.dark {
             <h2 class="h3 mb-3" style="color: rgb(var(--mgt-foreground));">Zone de livraison</h2>
             <p class="body flex items-center gap-2" style="color: rgb(var(--mgt-muted-foreground));">
               <i data-lucide="truck" class="h-4 w-4" style="color: rgb(var(--mgt-primary));"></i>
-              <span id="vendor-zone">Paris et ses environs (+5 km)</span>
+              <span id="vendor-zone">&nbsp;</span>
             </p>
           </div>
 
@@ -580,8 +580,8 @@ html.dark {
               <div class="flex items-center justify-center h-72" style="background-color: rgb(var(--mgt-muted));">
                 <div class="flex flex-col items-center gap-3">
                   <i data-lucide="map" class="h-12 w-12" style="color: rgb(var(--mgt-primary-300));"></i>
-                  <span id="vendor-locality" class="caption" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);">Paris, France</span>
-                  <a id="vendor-map-link" href="./carte.html#ville=Paris" class="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold no-underline" style="background-color: rgb(var(--mgt-primary)); color: rgb(var(--mgt-primary-foreground)); border-radius: var(--mgt-radius-md); font-family: var(--mgt-font-sans);">
+                  <span id="vendor-locality" class="caption" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);">&nbsp;</span>
+                  <a id="vendor-map-link" href="./carte.html" class="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-semibold no-underline" style="background-color: rgb(var(--mgt-primary)); color: rgb(var(--mgt-primary-foreground)); border-radius: var(--mgt-radius-md); font-family: var(--mgt-font-sans);">
                     <i data-lucide="map-pin" class="h-3 w-3"></i>Voir sur la carte
                   </a>
                 </div>
@@ -1823,13 +1823,13 @@ window.__mgtInitBoutique = function () {
   window._mcpVendor = {
     id: null,
     vendorId: vendorId,
-    name: 'DAN Boutique',
+    name: '',
     role: 'boutique',
     category: 'commerce',
     phone: '',
-    lat: 48.89385,
-    lng: 2.37708,
-    city: 'Paris'
+    lat: null,
+    lng: null,
+    city: ''
   };
 
   function trackVendor(kind, clickType) {
@@ -2317,7 +2317,11 @@ window.__mgtInitBoutique = function () {
 <script src="../assets/mangoo-welcome-audio.js"></script>
 <script>
 (function () {
-  var WELCOME_DURATION = 24; // secondes simulées (durée indicative du message vocal)
+  // Durée du message : déduite de l'enregistrement audio réel lorsqu'il est
+  // disponible. Pour la synthèse vocale par défaut, la durée n'est pas connue
+  // à l'avance : on n'affiche alors aucune durée totale et la barre de
+  // progression reste indéterminée jusqu'à la fin réelle du message.
+  var totalMs = null;
   var WELCOME_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
 
   // Message d'accueil personnalisé : utilise le nom réel de la boutique (chargé
@@ -2397,40 +2401,60 @@ window.__mgtInitBoutique = function () {
     if (window.MangooWelcomeAudio) window.MangooWelcomeAudio.stop();
   }
 
+  function applyTotal() {
+    var el = document.getElementById('welcome-total');
+    if (el) el.textContent = (totalMs && totalMs > 0) ? fmt(totalMs / 1000) : '—';
+  }
+
   function finish() {
     if (timer) { clearInterval(timer); timer = null; }
     playing = false;
     setIcon('play');
     setProgress(bars().length);
     var timeEl = document.getElementById('welcome-time');
-    if (timeEl) timeEl.textContent = fmt(elapsed / 1000);
+    if (timeEl) timeEl.textContent = totalMs ? fmt(totalMs / 1000) : '0:00';
   }
 
   function start() {
     playing = true;
     elapsed = 0;
+    totalMs = null;
     setIcon('pause');
     setSourceLabel();
+    applyTotal();
+
+    var handle = null;
     if (window.MangooWelcomeAudio) {
-      window.MangooWelcomeAudio.play(WELCOME_VENDOR, welcomeText(), { onEnd: finish });
+      handle = window.MangooWelcomeAudio.play(WELCOME_VENDOR, welcomeText(), { onEnd: finish });
+    }
+    if (!handle) { finish(); return; }
+
+    // Enregistrement réel : on lit la durée réelle du fichier audio.
+    if (handle.tagName === 'AUDIO') {
+      if (handle.duration && !isNaN(handle.duration)) {
+        totalMs = handle.duration * 1000;
+        applyTotal();
+      } else {
+        handle.addEventListener('loadedmetadata', function () {
+          if (handle.duration && !isNaN(handle.duration)) { totalMs = handle.duration * 1000; applyTotal(); }
+        });
+      }
     }
 
     var timeEl = document.getElementById('welcome-time');
-    var total = WELCOME_DURATION * 1000;
     var step = 100;
     var totalBars = bars().length;
 
     timer = setInterval(function () {
       elapsed += step;
-      if (elapsed >= total) {
-        elapsed = total;
+      if (totalMs) {
+        if (elapsed >= totalMs) { elapsed = totalMs; finish(); return; }
         if (timeEl) timeEl.textContent = fmt(elapsed / 1000);
-        setProgress(totalBars);
-        finish();
-        return;
+        setProgress(Math.round((elapsed / totalMs) * totalBars));
+      } else {
+        // Synthèse vocale (durée inconnue) : simple onde indéterminée.
+        setProgress(Math.floor((elapsed / 400) % (totalBars + 1)));
       }
-      if (timeEl) timeEl.textContent = fmt(elapsed / 1000);
-      setProgress(Math.round((elapsed / total) * totalBars));
     }, step);
 
     if (timeEl) timeEl.textContent = fmt(0);
