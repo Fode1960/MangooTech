@@ -1173,9 +1173,9 @@ html.dark {
       // Les boutons du plein écran produit vivent dans l'overlay placé APRÈS ce
       // script : délégation de clic pour rester toujours reliés.
       document.addEventListener('click', function (e) {
-        var btn = e.target && e.target.closest ? e.target.closest('#btn-product-close, #btn-product-minimize, #btn-product-fullscreen-order') : null;
+        var btn = e.target && e.target.closest ? e.target.closest('#btn-product-minimize, #btn-product-fullscreen-order') : null;
         if (!btn) return;
-        if (btn.id === 'btn-product-close' || btn.id === 'btn-product-minimize') closeProductFullscreen();
+        if (btn.id === 'btn-product-minimize') closeProductFullscreen();
         else if (btn.id === 'btn-product-fullscreen-order') { orderCurrentProduct(); closeProductFullscreen(); }
       });
 
@@ -1197,9 +1197,6 @@ html.dark {
   <div id="product-fullscreen" class="hidden fixed inset-0 z-[998] bg-black flex flex-col" style="display:none">
     <div class="relative flex-1 flex items-center justify-center overflow-hidden bg-black">
       <img id="product-fullscreen-image" src="" alt="" class="w-full h-full object-cover">
-      <button id="btn-product-close" class="absolute top-4 left-4 flex items-center justify-center w-11 h-11 rounded-full bg-black/70 text-white border border-white/40 shadow-lg backdrop-blur-md active:scale-90 transition-transform" aria-label="Fermer">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
       <button id="btn-product-minimize" class="absolute top-4 right-4 flex items-center gap-2 h-11 px-4 rounded-full bg-black/70 text-white text-sm font-bold border border-white/40 shadow-lg backdrop-blur-md active:scale-90 transition-transform" aria-label="Réduire">
         <i data-lucide="chevron-down" class="w-5 h-5"></i>
         Réduire
