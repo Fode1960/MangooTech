@@ -590,18 +590,20 @@ function isVendorLive(vendorId) {
   return !!(r && r.active);
 }
 
-// Accepte indifféremment un vendorId brut (« dan-boutique ») ou un roomId
-// préfixé (« room-dan-boutique ») : l'annuaire transmet un roomId, les clients
-// et le vendeur utilisent un vendorId. Cette normalisation garantit que le
-// spectateur rejoint bien la salle qu'il a choisie, jamais la première au hasard.
+// Accepte indifféremment un vendorId brut (« dan-boutique »), un roomId
+// préfixé (« room-dan-boutique ») ou un ALIAS de compte pro dupliqué
+// (« ven-e9e831ccf698 ») : l'annuaire transmet un roomId, les clients et le
+// vendeur utilisent un vendorId, et certains comptes pro sont connus sous deux
+// ids. On normalise vers l'id CANONIQUE (celui qui indexe la salle) pour que le
+// spectateur rejoigne bien la salle qu'il a choisie, jamais la première.
 function roomByRef(ref) {
   if (ref == null) return null;
-  const raw = String(ref).trim();
+  let raw = String(ref).trim();
   if (!raw) return null;
-  const direct = roomById(raw);
-  if (direct) return direct;
-  if (raw.indexOf('room-') === 0) return roomById(raw.slice(5));
-  return null;
+  if (raw.indexOf('room-') === 0) raw = raw.slice(5);
+  raw = canonicalRoutingId(raw);
+  if (!raw) return null;
+  return roomById(raw) || null;
 }
 
 // Salle dont l'utilisateur (socket) est le vendeur.
