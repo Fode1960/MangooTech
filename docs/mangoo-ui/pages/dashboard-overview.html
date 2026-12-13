@@ -772,6 +772,60 @@ html.dark {
       swapKpiIcon('kpi-clients', 'package');
       swapKpiIcon('kpi-messages', 'truck');
 
+      // KPI dynamiques — les valeurs ci-dessus sont des placeholders.
+      var monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+
+      function collectOrders(cb) {
+        var local = (window.MangooVendor && window.MangooVendor.ordersForVendor)
+          ? window.MangooVendor.ordersForVendor(vendor) : [];
+        var finished = false;
+        function done(list) { if (!finished) { finished = true; cb(list); } }
+        if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+          window.MangooVendor.fetchServerOrders(function (res) {
+            var server = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+            var seen = {};
+            var merged = [];
+            server.concat(local).forEach(function (o) {
+              if (!o) return;
+              var key = String(o.orderNo || o.id || '');
+              if (!key || seen[key]) return;
+              seen[key] = true;
+              merged.push(o);
+            });
+            done(merged);
+          });
+        } else {
+          done(local);
+        }
+      }
+
+      collectOrders(function (orders) {
+        var ventes = 0, aLivrer = 0;
+        (orders || []).forEach(function (o) {
+          var st = o && o.status;
+          if (st === 'commandee' || st === 'en-cours' || st === 'en_attente' || st === 'en-attente') aLivrer += 1;
+          var ts = o && (o.createdAt || o.ts);
+          if (ts) {
+            var t = new Date(ts).getTime();
+            if (!isNaN(t) && t >= monthStart) ventes += 1;
+          }
+        });
+        setKpi('kpi-orders', 'Ventes ce mois', String(ventes), '');
+        setKpi('kpi-messages', 'Commandes à livrer', String(aLivrer), '');
+      });
+
+      // Produits en stock : somme des quantités en inventaire (GET /inventaire).
+      fetch('/inventaire?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (d) {
+          var items = (d && Array.isArray(d.inventaire)) ? d.inventaire : [];
+          var stock = items.reduce(function (s, it) {
+            return s + (Number(it && (it.stock != null ? it.stock : 0)) || 0);
+          }, 0);
+          setKpi('kpi-clients', 'Produits en stock', String(stock), '');
+        })
+        .catch(function () { /* conserve le placeholder en cas d'erreur */ });
+
       // 3) Graphique — aucune donnée démo (empty state conservé)
       var chart = document.getElementById('chart-activity');
       if (chart) {
