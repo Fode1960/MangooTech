@@ -703,8 +703,50 @@ html.dark {
 </script>
 <script src="../assets/mangoo-connect-plus.js"></script>
 <script src="../assets/mangoo-vendor.js"></script>
+<script src="../assets/mangoo-inventory.js"></script>
 <script src="../assets/mangoo-dashboard-shell.js"></script>
 <script src="../assets/mangoo-support-widget.js"></script>
+<script>
+/* Statistiques de commandes réelles — partagées entre vendeur et prestataire.
+   Source : MangooVendor.ordersForVendor (commandes clients réellement passées,
+   hors données de démonstration déjà purgées). Aucune valeur fictive. */
+function fmtNumber(n) {
+  return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+function computeOrderStats(orders) {
+  var list = Array.isArray(orders) ? orders : [];
+  var now = new Date();
+  var monthCount = 0, monthRevenue = 0, toCollect = 0, toDeliver = 0;
+  var clients = {};
+  list.forEach(function (o) {
+    if (!o) return;
+    var amt = Number(o.amountN != null ? o.amountN : o.amount) || 0;
+    var status = String(o.status || 'en-cours');
+    var cancelled = (status === 'annulee');
+    var delivered = (status === 'livree');
+    var ts = o.createdAt || o.ts || null;
+    var d = ts ? new Date(ts) : null;
+    var thisMonth = !!(d && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth());
+    if (!cancelled && thisMonth) { monthCount += 1; monthRevenue += amt; }
+    if (!cancelled && !delivered) { toCollect += amt; toDeliver += 1; }
+    var cn = String(o.clientName || '').trim();
+    if (cn) clients[cn.toLowerCase()] = true;
+  });
+  return {
+    monthCount: monthCount,
+    monthRevenue: monthRevenue,
+    toCollect: toCollect,
+    toDeliver: toDeliver,
+    activeClients: Object.keys(clients).length
+  };
+}
+function setOverviewKpiValue(id, valueHtml) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var val = el.querySelector('p.text-2xl');
+  if (val) val.innerHTML = valueHtml;
+}
+</script>
 <script>
 /* Vue d'ensemble différenciée : boutiquier-vendeur vs prestataire de services */
 (function(){
@@ -763,12 +805,25 @@ html.dark {
       }
 
       var vendorId = vendor.vendorId || 'pro-41cafa4bcb31';
-      setKpi('kpi-orders', 'Ventes ce mois', '0', '');
-      setKpi('kpi-revenue', 'Gains à encaisser', '0 <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
+
+      // ---- KPI réels (aucune donnée démo) : mêmes commandes que « Dernières ventes » ----
+      var stats = computeOrderStats((window.MangooVendor && window.MangooVendor.ordersForVendor) ? window.MangooVendor.ordersForVendor(vendor) : []);
+      setKpi('kpi-orders', 'Ventes ce mois', fmtNumber(stats.monthCount), '');
+      setKpi('kpi-revenue', 'Gains à encaisser', fmtNumber(stats.toCollect) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
       setKpi('kpi-clients', 'Produits en stock', '0', '');
-      setKpi('kpi-messages', 'Commandes à livrer', '0', '');
+      setKpi('kpi-messages', 'Commandes à livrer', fmtNumber(stats.toDeliver), '');
       swapKpiIcon('kpi-clients', 'package');
       swapKpiIcon('kpi-messages', 'truck');
+
+      // « Produits en stock » : nombre de références avec stock > 0 (source /inventaire).
+      if (window.MangooInventory && window.MangooInventory.api && window.MangooInventory.api.list) {
+        window.MangooInventory.api.list({ vendor: vendorId })
+          .then(function (items) {
+            var n = (items || []).filter(function (it) { return Number(it.stock) > 0; }).length;
+            setKpi('kpi-clients', 'Produits en stock', fmtNumber(n), '');
+          })
+          .catch(function () { /* conserve 0 : état réel sans données d'inventaire */ });
+      }
 
       // 3) Graphique — aucune donnée démo (empty state conservé)
       var chart = document.getElementById('chart-activity');
@@ -884,6 +939,13 @@ html.dark {
       if (!window.MangooVendor || !window.MangooVendor.ordersForVendor) return;
 
       var real = window.MangooVendor.ordersForVendor(vendor);
+
+      // ---- KPI réels du prestataire (mêmes commandes que « Dernières commandes ») ----
+      var pstats = computeOrderStats(real);
+      setOverviewKpiValue('kpi-orders', fmtNumber(pstats.monthCount));
+      setOverviewKpiValue('kpi-revenue', fmtNumber(pstats.monthRevenue) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>');
+      setOverviewKpiValue('kpi-clients', fmtNumber(pstats.activeClients));
+
       if (!real.length) return;
 
       var list = null;
