@@ -642,25 +642,14 @@ html.dark {
     }, 2400);
   }
 
-  // Synchronise les KPI « Commandes en cours », « Montant dépensé » et
-  // « Prestataires favoris » avec l'état réel du store client partagé.
+  // Les favoris restent une préférence locale du client (pas de persistance
+  // serveur). Les commandes et le montant dépensé proviennent du serveur
+  // (source de vérité) via loadRealOrders(), jamais du localStorage.
   function syncStoreKpis() {
     if (!window.MangooClient) return;
     var favCount = window.MangooClient.getFavorites().filter(function (f) { return f.type === 'provider'; }).length;
-    var orders = window.MangooClient.getOrders();
-    var enCours = orders.filter(function (o) { return o.status === 'en-cours'; }).length;
-    var montant = 0;
-    orders.forEach(function (o) {
-      if (o.status === 'annulee') return;
-      var digits = String(o.amount || '').replace(/[^\d]/g, '');
-      if (digits) montant += parseInt(digits, 10);
-    });
     var favEl = document.getElementById('kpi-favoris');
-    var cmdEl = document.getElementById('kpi-commandes');
-    var montantEl = document.getElementById('kpi-montant');
     if (favEl) favEl.textContent = favCount;
-    if (cmdEl) cmdEl.textContent = enCours;
-    if (montantEl) montantEl.textContent = montant.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
 
   var periodData = {
@@ -961,10 +950,73 @@ html.dark {
     }
   });
 
+  // ---- Commandes réelles du client (source de vérité : serveur) ----
+  function authToken() {
+    try { return localStorage.getItem('mgt_token'); } catch (e) { return null; }
+  }
+  function orderStatusMeta(status) {
+    if (status === 'livree') return { label: 'Livrée', color: 'rgb(var(--mgt-success))', bg: 'rgba(var(--mgt-success), .12)' };
+    if (status === 'annulee') return { label: 'Annulée', color: 'rgb(var(--mgt-error))', bg: 'rgba(var(--mgt-error), .12)' };
+    return { label: 'En cours', color: 'rgb(var(--mgt-warning))', bg: 'rgba(var(--mgt-warning), .14)' };
+  }
+  function recentOrderCard(o) {
+    var meta = orderStatusMeta(o.status);
+    var dateStr = o.createdAt ? String(o.createdAt).slice(0, 10) : '';
+    return '<div data-date="' + escHtml(dateStr) + '" style="display:flex;flex-direction:column;gap:10px;padding:16px;background:rgb(var(--mgt-card));border:1px solid rgb(var(--mgt-border));border-radius:var(--mgt-radius-md);box-shadow:var(--mgt-shadow-sm);color:rgb(var(--mgt-foreground));">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+        '<strong style="font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHtml(o.orderNo || o.id) + '</strong>' +
+        '<span style="font-size:11px;font-weight:600;padding:3px 10px;border-radius:9999px;color:' + meta.color + ';background:' + meta.bg + ';white-space:nowrap;">' + meta.label + '</span>' +
+      '</div>' +
+      '<div style="font-size:13px;color:rgb(var(--mgt-muted-foreground));">' + escHtml(o.service || 'Produit') + '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;">' +
+        '<span style="font-size:12px;color:rgb(var(--mgt-muted-foreground));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHtml(o.vendorName || '') + '</span>' +
+        '<span style="font-size:14px;font-weight:700;white-space:nowrap;">' + fmtNum(o.amount) + ' XOF</span>' +
+      '</div>' +
+    '</div>';
+  }
+  function renderRecentOrders(list) {
+    var grid = document.getElementById('dashboard-orders-grid');
+    if (!grid) return;
+    if (!list.length) {
+      grid.innerHTML = '<div class="mgt-empty-state" style="grid-column: 1 / -1; text-align: center; padding: 44px 20px; background: rgb(var(--mgt-card)); border: 1px dashed rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md);">' +
+        '<p style="margin: 0; font-size: 15px; font-weight: 600; color: rgb(var(--mgt-foreground));">Aucune commande récente</p>' +
+        '<p class="caption" style="margin: 6px 0 0; color: rgb(var(--mgt-muted-foreground));">Vos commandes apparaîtront ici.</p></div>';
+      return;
+    }
+    grid.innerHTML = list.slice(0, 6).map(recentOrderCard).join('');
+    try { if (window.lucide) window.lucide.createIcons(); } catch (e) {}
+  }
+  function loadRealOrders() {
+    var token = authToken();
+    var headers = { 'Accept': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    fetch('/api/client/orders', { headers: headers, cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 401) return { ok: true, orders: [] };
+        return r.json();
+      })
+      .then(function (data) {
+        var orders = (data && Array.isArray(data.orders)) ? data.orders : [];
+        var enCours = orders.filter(function (o) { return o.status === 'en-cours'; }).length;
+        var montant = 0;
+        orders.forEach(function (o) {
+          if (o.status === 'annulee') return;
+          montant += Math.round(Number(o.amount) || 0);
+        });
+        var cmdEl = document.getElementById('kpi-commandes');
+        var montantEl = document.getElementById('kpi-montant');
+        if (cmdEl) cmdEl.textContent = enCours;
+        if (montantEl) montantEl.textContent = fmtNum(montant);
+        renderRecentOrders(orders);
+      })
+      .catch(function () { /* silencieux : l'état vide reste affiché */ });
+  }
+
   syncStoreKpis();
   syncIdentity();
   syncWallet();
   renderCommerces();
+  loadRealOrders();
 })();
 </script>
 

@@ -3336,6 +3336,16 @@ function boutiqueOrderForId(id) {
   return boutiqueOrders.find(function (o) { return o && (o.id === i || o.orderNo === i); }) || null;
 }
 
+// Statut côté client d'une commande boutique (module « Accueil » / « Mes
+// commandes »). `payee` = réglée/reçue → livrée ; `annulee` = annulée ; tout
+// le reste (en_attente, a_regler, sequestre) est en cours.
+function clientOrderStatus(order) {
+  const s = String((order && order.status) || '').toLowerCase();
+  if (s === 'annulee') return 'annulee';
+  if (s === 'payee') return 'livree';
+  return 'en-cours';
+}
+
 // Forme attendue par le module « Commandes » (dashboard-orders.html), qui lit
 // GET /api/orders via MangooVendor.fetchServerOrders(). Normalise aussi bien les
 // commandes boutique classiques que les commandes live persistées dans
@@ -5938,6 +5948,40 @@ function handleHttp(req, res) {
   if (urlPath === '/orders/live') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ orders: liveOrdersLog }));
+    return;
+  }
+  /* -------- Commandes du client (module « Accueil » / « Mes commandes ») --------
+   * Source de vérité : boutiqueOrders côté serveur, filtrée par clientId.
+   * Les KPI du dashboard client doivent refléter les vraies commandes du
+   * compte, jamais un jeu de données localStorage. */
+  if (urlPath === '/api/client/orders') {
+    if (req.method !== 'GET') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const user = userFromReq(req);
+    if (!user || (user.role !== 'client' && user.role !== 'cliente')) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+    const orders = boutiqueOrders
+      .filter(function (o) { return o && o.clientId === user.id; })
+      .map(function (o) {
+        const items = Array.isArray(o.items) ? o.items : [];
+        const service = items.map(function (it) {
+          return (it.name || 'Article') + (Number(it.qty) > 1 ? ' × ' + Number(it.qty) : '');
+        }).join(' ; ') || 'Produit';
+        return {
+          id: o.id,
+          orderNo: o.orderNo,
+          status: clientOrderStatus(o),
+          amount: Math.round(Number(o.total) || 0),
+          vendorName: o.vendorName || 'Boutique',
+          vendorId: o.vendorId || '',
+          fulfillment: o.fulfillment || 'retrait',
+          service: service,
+          paymentTiming: o.paymentTiming || '',
+          payment: o.operatorLabel || 'Mobile money',
+          clientCity: o.clientCity || '',
+          createdAt: o.createdAt || null
+        };
+      });
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, orders: orders }));
     return;
   }
   if (urlPath === '/api/orders' && req.method === 'GET') {
