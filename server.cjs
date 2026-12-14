@@ -60,6 +60,16 @@ try {
   console.warn('[Paiement] module orange-money.cjs indisponible — Orange Money désactivé :', e.message);
 }
 
+// Module d'intégration Bictorys (agrégateur de paiement). Chargé de façon
+// défensive : si bictorys.cjs est absent ou si les clés manquent, Bictorys est
+// simplement indisponible (les paiements restent refusés en live, en démo).
+let bictorys = null;
+try {
+  bictorys = require('./bictorys.cjs');
+} catch (e) {
+  console.warn('[Paiement] module bictorys.cjs indisponible — Bictorys désactivé :', e.message);
+}
+
 // Module d'envoi de SMS (passerelle eSMS Africa). Chargé de façon défensive :
 // sans clé API (ESMS_API_KEY), aucun appel réseau n'est effectué et le code de
 // vérification reste journalisé côté serveur (repli de développement).
@@ -71,7 +81,7 @@ try {
 }
 
 const ROOT = __dirname;
-const HOST = '0.0.0.0';
+const HOST = String(process.env.HOST || '0.0.0.0');
 const HTTP_PORT = Number(process.env.PORT || 8080);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 const SITE_BASE = String(process.env.SITE_URL || '').replace(/\/+$/, '');
@@ -1296,12 +1306,12 @@ function seedVendorConfig() {
         whatsapp: '+221 77 123 45 67',
         enseigne: 'DAN Boutique',
         category: 'commerce',
-        description: 'Boutique de prêt-à-porter, accessoires et articles tendance au cœur de Dakar.',
-        city: 'Dakar',
-        country: 'Senegal',
-        address: 'Rue 10, Médina, Dakar',
-        lat: 14.7167,
-        lng: -17.4677,
+        description: 'Boutique de prêt-à-porter, accessoires et articles tendance au cœur de Paris.',
+        city: 'Paris',
+        country: 'France',
+        address: '3 rue de Cambrai, 75019 Paris',
+        lat: 48.89385,
+        lng: 2.37708,
         logo: '',
         cover: ''
       },
@@ -1421,8 +1431,8 @@ function seedVendorConfig() {
       decouverte: {
         public: true,
         rayonKm: 25,
-        pays: ['Senegal', 'Cameroun', 'Cote d\'Ivoire'],
-        villes: ['Dakar', 'Pikine', 'Guediawaye', 'Rufisque'],
+        pays: ['France'],
+        villes: ['Paris'],
         badges: ['certifie', 'promo'],
         apparaitDans: ['carte', 'recherche', 'recommandations'],
         impressions: 2840,
@@ -1449,10 +1459,10 @@ function blankVendorConfig(vendorId) {
       category: 'salon',
       description: '',
       city: '',
-      country: 'Senegal',
+      country: '',
       address: '',
-      lat: 14.7167,
-      lng: -17.4677,
+      lat: null,
+      lng: null,
       logo: '',
       cover: ''
     },
@@ -1578,8 +1588,8 @@ function blankVendorConfig(vendorId) {
     decouverte: {
       public: false,
       rayonKm: 25,
-      pays: ['Senegal'],
-      villes: ['Dakar'],
+      pays: [],
+      villes: [],
       badges: [],
       apparaitDans: [],
       impressions: 0,
@@ -2004,10 +2014,10 @@ function ensureSeedVendorUsers() {
       email: 'dan@exemple.com',
       phone: '+336423456789',
       category: 'commerce',
-      city: 'Dakar',
-      country: 'Senegal',
-      lat: 14.7167,
-      lng: -17.4677,
+      city: 'Paris',
+      country: 'France',
+      lat: 48.89385,
+      lng: 2.37708,
       logo: ''
     }
   ];
@@ -2328,8 +2338,8 @@ function carteCategory(category) {
 // Reconstruit une ville valide à partir d'un profil dont la ville est absente
 // ou a été enregistrée comme « other » (ancienne option « Autre » du formulaire,
 // qui n'était pas géolocalisée). On dérive la ville connue la plus proche des
-// coordonnées, sinon la première ville du pays, sinon Dakar. Corrige les comptes
-// créés avant la normalisation des villes, afin qu'ils apparaissent sur la carte.
+// coordonnées, sinon la première ville du pays. Renvoie null quand aucune
+// localisation précise ne peut être déduite (jamais de repli arbitraire à Dakar).
 function resolveVendorCity(lat, lng, country) {
   const hasGeo = typeof lat === 'number' && isFinite(lat) && typeof lng === 'number' && isFinite(lng);
   if (hasGeo) {
@@ -2339,16 +2349,16 @@ function resolveVendorCity(lat, lng, country) {
       const d = haversineKm(lat, lng, c.lat, c.lng);
       if (d < bestKm) { bestKm = d; best = c; }
     }
-    if (best) return { city: best.city, country: best.country };
+    if (best) return { city: best.city, country: best.country, lat: best.lat, lng: best.lng };
   }
   if (country) {
     const ck = String(country).trim().toLowerCase();
     for (const slug in GEO_CITIES) {
       const c = GEO_CITIES[slug];
-      if (String(c.country).trim().toLowerCase() === ck) return { city: c.city, country: c.country };
+      if (String(c.country).trim().toLowerCase() === ck) return { city: c.city, country: c.country, lat: c.lat, lng: c.lng };
     }
   }
-  return { city: 'Dakar', country: 'Senegal' };
+  return null;
 }
 
 // Compare deux coordonnées numériques avec une petite tolérance (évite de
@@ -2405,16 +2415,28 @@ function normalizeVendorCities() {
       const closeEnough = hasReal && haversineKm(lat, lng, geo.lat, geo.lng) <= 50;
       if (!closeEnough) { lat = geo.lat; lng = geo.lng; }
     } else if (needsResolve) {
-      // Ville vide / « other » : on la dérive de la position GPS.
+      // Ville vide / « other » : on la dérive des coordonnées réelles si elles
+      // existent, sinon de la ville du pays. On conserve les coordonnées réelles
+      // (GPS / adresse géocodée) au lieu de les remplacer par un centre-ville.
       const resolved = resolveVendorCity(lat, lng, country);
-      city = resolved.city;
-      country = resolved.country;
-      geo = geocodeCity(city);
-      if (geo) { lat = geo.lat; lng = geo.lng; }
+      if (resolved) {
+        city = resolved.city;
+        country = resolved.country;
+        const hasReal = typeof lat === 'number' && isFinite(lat) && typeof lng === 'number' && isFinite(lng);
+        if (!hasReal) { lat = resolved.lat; lng = resolved.lng; }
+      } else {
+        // Aucune ville, pays ni coordonnées exploitables : on laisse la fiche
+        // non localisée plutôt que de la déplacer arbitrairement à Dakar.
+        city = '';
+        country = '';
+        lat = null;
+        lng = null;
+      }
     } else if (lat == null || lng == null) {
-      // Ville inconnue du dictionnaire et sans coordonnées : repli Dakar.
-      geo = geocodeCity('Dakar');
-      if (geo) { city = geo.city; country = geo.country; lat = geo.lat; lng = geo.lng; }
+      // Ville libre inconnue du dictionnaire et sans coordonnées : on conserve
+      // le libellé saisi mais sans géolocalisation (aucun repli à Dakar).
+      lat = null;
+      lng = null;
     }
 
     const latNum = (lat == null) ? null : Number(lat);
@@ -2628,8 +2650,8 @@ function carteVendors() {
     // Coordonnées + ville normalisées : les comptes « other » (ancienne option
     // « Autre ») sont ré-affectés à une vraie ville pour ne pas disparaître de
     // la carte alors qu'ils sont géolocalisés (par défaut Dakar).
-    let lat = (profile.lat != null) ? Number(profile.lat) : (u.lat != null ? Number(u.lat) : 14.7167);
-    let lng = (profile.lng != null) ? Number(profile.lng) : (u.lng != null ? Number(u.lng) : -17.4677);
+    let lat = (profile.lat != null) ? Number(profile.lat) : (u.lat != null ? Number(u.lat) : null);
+    let lng = (profile.lng != null) ? Number(profile.lng) : (u.lng != null ? Number(u.lng) : null);
     let city = profile.city || u.city || '';
     let country = profile.country || u.country || '';
 
@@ -2658,8 +2680,20 @@ function carteVendors() {
       lng = cityGeo.lng;
     } else if (!hasExactFix && (!city || normalizeCityKey(city) === 'other' || normalizeCityKey(city) === 'autre')) {
       const resolved = resolveVendorCity(lat, lng, country);
-      city = resolved.city;
-      if (!country) country = resolved.country;
+      if (resolved) {
+        city = resolved.city;
+        country = resolved.country;
+        const hasReal = typeof lat === 'number' && isFinite(lat) && typeof lng === 'number' && isFinite(lng);
+        if (!hasReal) { lat = resolved.lat; lng = resolved.lng; }
+      }
+    }
+
+    // Aucune localisation précise (ni coordonnées exploitables, ni ville
+    // reconnue) : on exclut la fiche de l'annuaire plutôt que de l'épingler à
+    // un point arbitraire (ex. Dakar) qui fausserait la livraison.
+    const hasValidCoords = typeof lat === 'number' && isFinite(lat) && typeof lng === 'number' && isFinite(lng);
+    if (!hasValidCoords && !geocodeCity(city)) {
+      return;
     }
 
     const cid = canonicalRoutingId(u.vendorId || u.id);
@@ -3204,6 +3238,16 @@ function vendorFulfillmentStatus(order) {
   return 'commandee';
 }
 
+// Statut côté client d'une commande boutique (module « Accueil » / « Mes
+// commandes »). `payee` = réglée/reçue → livrée ; `annulee` = annulée ; tout
+// le reste (en_attente, a_regler, sequestre) est en cours.
+function clientOrderStatus(order) {
+  const s = String((order && order.status) || '').toLowerCase();
+  if (s === 'annulee') return 'annulee';
+  if (s === 'payee') return 'livree';
+  return 'en-cours';
+}
+
 /* ------------------------------------------------------------------ *
  *  Mangoo Négociation — module IA déterministe (sans LLM / clé API)
  *  ------------------------------------------------------------------ *
@@ -3677,6 +3721,12 @@ function courierForUser(userId) {
   return couriers.find(function (c) { return c.userId === id; }) || null;
 }
 
+function courierById(courierId) {
+  const id = String(courierId || '');
+  if (!id) return null;
+  return couriers.find(function (c) { return c.id === id; }) || null;
+}
+
 function ensureCourierForUser(user) {
   if (!user || user.role !== 'livreur') return null;
   const existing = courierForUser(user.id);
@@ -3723,6 +3773,7 @@ function deliveryForId(id) {
 
 function publicDelivery(d) {
   if (!d) return null;
+  const courier = d.courierId ? courierById(d.courierId) : null;
   return {
     id: d.id, ref: d.ref,
     vendorId: d.vendorId, vendorName: d.vendorName,
@@ -3742,6 +3793,11 @@ function publicDelivery(d) {
     freight: freightSummary(d.deliveryType),
     notes: d.notes || '',
     status: d.status, courierId: d.courierId, courierName: d.courierName,
+    courierPhone: courier ? (courier.phone || '') : '',
+    courierVehicle: courier ? (courier.vehicle || d.vehicle || null) : (d.vehicle || null),
+    courierStatus: courier ? (courier.status || null) : null,
+    courierLat: courier && courier.lat != null ? courier.lat : null,
+    courierLng: courier && courier.lng != null ? courier.lng : null,
     createdAt: d.createdAt, updatedAt: d.updatedAt,
     timeline: Array.isArray(d.timeline) ? d.timeline : []
   };
@@ -3902,27 +3958,139 @@ function notifyClient(delivery) {
   sendDelivery(ws, { type: 'delivery-updated', delivery: clientDeliveryView(delivery) });
 }
 
+// Notifie le client et le vendeur d'un déplacement du livreur assigné
+// (position live réelle, jamais de coordonnée arbitraire).
+function notifyAssignedMovement(courierId) {
+  if (!courierId) return;
+  deliveries.forEach(function (d) {
+    if (d.courierId === courierId && d.status !== 'delivered' && d.status !== 'cancelled') {
+      notifyClient(d);
+      notifyVendor(d);
+    }
+  });
+}
+
 function operatorById(id) { return MOBILE_MONEY_OPERATORS[id] || null; }
 
 function operatorConfigured(id) {
   const op = operatorById(id);
   if (!op) return false;
-  return op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; });
+  if (op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; })) return true;
+  // Bictorys (agrégateur) en repli : un opérateur supporté est considéré comme
+  // disponible dès que Bictorys est configuré, même sans clé directe. La
+  // priorité des intégrations directes Orange/Wave reste assurée par
+  // `paymentProviderFor` (direct d'abord, Bictorys ensuite).
+  return !!(bictorys && bictorys.configured() && bictorys.supportsOperator(id));
 }
 
 // Mode de paiement global. Par défaut « demo » : aucun appel réel à un
 // opérateur de Mobile Money n'est effectué. Le passage en production réelle
-// exige PAYMENT_MODE=live ET les clés API validées de l'opérateur.
+// exige PAYMENT_MODE=live, un PAYMENT_ENV explicite et des clés cohérentes.
 const PAYMENT_MODE = String(process.env.PAYMENT_MODE || 'demo').toLowerCase();
+
+// Environnement de paiement : « sandbox » ou « production ». Toute autre
+// valeur (vide, absente…) = non défini. Cette variable n'active RIEN à elle
+// seule : elle sert uniquement à VÉRIFIER que les URL et clés sont cohérentes
+// avec l'environnement visé. On ne bascule jamais automatiquement vers la
+// production : sans valeur explicite, le paiement reste inerte (mode fermé).
+const PAYMENT_ENV = String(process.env.PAYMENT_ENV || '').trim().toLowerCase();
+
+// Verrou de test OPT-IN, inerte par défaut. Activé UNIQUEMENT si
+// PAYMENT_TEST_GUARD=1 : le serveur n'autorise alors qu'UNE SEULE création de
+// paiement, exclusivement Orange Money Sénégal pour 100 FCFA (XOF). Sans cette
+// variable, aucun comportement n'est modifié (défense des tests automatisés).
+const PAYMENT_TEST_GUARD = String(process.env.PAYMENT_TEST_GUARD || '').trim() === '1';
+let paymentTestChargeIssued = false;
 
 function paymentModeActive() {
   return PAYMENT_MODE === 'live' ? 'live' : 'demo';
 }
 
-// Mode d'un opérateur donné. En démonstration, il est toujours « demo »,
-// même si des clés sont présentes par erreur (aucune somme n'est débitée).
+function bictorysUrlKind(url) {
+  if (/api\.test\.bictorys\.com/i.test(url)) return 'sandbox';
+  if (/api\.bictorys\.com/i.test(url)) return 'production';
+  return 'unknown';
+}
+
+// Validation « mode fermé » de la configuration de paiement. Retourne
+// { env, live, errors }. `live` n'est vrai que si :
+//   - PAYMENT_MODE === 'live' ;
+//   - PAYMENT_ENV est explicitement « sandbox » ou « production » ;
+//   - aucune incohérence URL/clé n'est détectée.
+// En cas de doute ou d'erreur, `live` est faux : AUCUN appel de paiement.
+function validatePaymentConfig() {
+  const errors = [];
+  const env = (PAYMENT_ENV === 'sandbox' || PAYMENT_ENV === 'production') ? PAYMENT_ENV : '';
+
+  if (paymentModeActive() !== 'live') {
+    return { env: env, live: false, errors: errors };
+  }
+  if (!env) {
+    errors.push('PAYMENT_MODE=live exige PAYMENT_ENV=sandbox ou PAYMENT_ENV=production (valeur absente ou invalide).');
+    return { env: env, live: false, errors: errors };
+  }
+
+  // Cohérence Bictorys : URL (sandbox/production) + préfixe de clé.
+  if (bictorys && bictorys.configured()) {
+    const bUrl = String(process.env.BICTORYS_API_URL || 'https://api.test.bictorys.com').replace(/\/+$/, '');
+    const kind = bictorysUrlKind(bUrl);
+    const key = String(process.env.BICTORYS_API_KEY || '').trim();
+    const keyLooksSandbox = /^test_/i.test(key);
+
+    if (env === 'sandbox' && kind === 'production') {
+      errors.push('PAYMENT_ENV=sandbox mais BICTORYS_API_URL pointe vers la production (' + bUrl + ').');
+    }
+    if (env === 'production' && kind === 'sandbox') {
+      errors.push('PAYMENT_ENV=production mais BICTORYS_API_URL pointe vers le sandbox (' + bUrl + ').');
+    }
+    if (kind === 'unknown') {
+      errors.push('BICTORYS_API_URL non reconnue (' + bUrl + ') — impossible de vérifier la cohérence.');
+    }
+    if (key && env === 'sandbox' && !keyLooksSandbox) {
+      errors.push('PAYMENT_ENV=sandbox mais BICTORYS_API_KEY ne porte pas le préfixe sandbox (attendu : test_...).');
+    }
+    if (key && env === 'production' && keyLooksSandbox) {
+      errors.push('PAYMENT_ENV=production mais BICTORYS_API_KEY semble être une clé sandbox (préfixe test_...).');
+    }
+  }
+
+  // Intégration directe Orange Money : l'URL par défaut est « dev » (sandbox).
+  if (orangeMoney && orangeMoney.configured()) {
+    const oUrl = String(process.env.ORANGE_MONEY_API_BASE || 'https://api.orange.com/orange-money-webpay/dev/v1');
+    const isDev = /dev/i.test(oUrl);
+    if (env === 'sandbox' && !isDev) {
+      errors.push('PAYMENT_ENV=sandbox mais ORANGE_MONEY_API_BASE ne pointe pas vers le dev (' + oUrl + ').');
+    }
+    if (env === 'production' && isDev) {
+      errors.push('PAYMENT_ENV=production mais ORANGE_MONEY_API_BASE pointe vers le dev (' + oUrl + ').');
+    }
+  }
+
+  // Intégration directe Wave : l'URL par défaut est la production. En sandbox,
+  // on refuse une URL de production pour éviter d'activer Wave par erreur
+  // pendant un test Bictorys.
+  if (wavePayment && wavePayment.configured()) {
+    const wUrl = String(process.env.WAVE_API_BASE || 'https://api.wave.com');
+    if (env === 'sandbox' && /api\.wave\.com/i.test(wUrl)) {
+      errors.push('PAYMENT_ENV=sandbox mais WAVE_API_BASE pointe vers la production (' + wUrl + ').');
+    }
+  }
+
+  return { env: env, live: errors.length === 0, errors: errors };
+}
+
+// Résultat de la validation, calculé une seule fois au démarrage (après loadEnv).
+const paymentConfig = validatePaymentConfig();
+
+// Vrai uniquement si le paiement réel est autorisé (mode live + env cohérent).
+function paymentsLive() {
+  return paymentConfig.live;
+}
+
+// Mode d'un opérateur donné. En mode fermé (config invalide) ou en démo,
+// il est toujours « demo » : aucune somme n'est débitée.
 function operatorMode(id) {
-  if (paymentModeActive() !== 'live') return 'demo';
+  if (!paymentsLive()) return 'demo';
   return operatorConfigured(id) ? 'live' : 'demo';
 }
 
@@ -3996,9 +4164,12 @@ const activePaymentProvider = DemoPaymentProvider;
 // sont branchés en réel (checkout redirect) ; les autres opérateurs (MTN, Moov,
 // Free) restent en démo tant que leur provider n'est pas implémenté.
 function paymentProviderFor(op) {
-  if (paymentModeActive() !== 'live') return DemoPaymentProvider;
+  if (!paymentsLive()) return DemoPaymentProvider;
   if (op && op.id === 'wave' && wavePayment && wavePayment.configured()) return wavePayment.WavePaymentProvider;
   if (op && op.id === 'orange' && orangeMoney && orangeMoney.configured()) return orangeMoney.OrangeMoneyProvider;
+  // Bictorys (agrégateur) en repli : couvre MTN / Moov, et Orange / Wave si
+  // leur intégration directe n'est pas configurée. Sans clé, reste inerte.
+  if (op && bictorys && bictorys.configured() && bictorys.supportsOperator(op.id)) return bictorys.providerFor(op);
   return DemoPaymentProvider;
 }
 
@@ -6635,14 +6806,38 @@ function handleHttp(req, res) {
 
       const userId = newUserId(role);
       const enseigne = String(body.enseigne || '').trim() || name;
-      const cityRaw = String(body.city || '').trim() || 'Dakar';
+      const address = String(body.address || '').trim();
+      const cityRaw = String(body.city || '').trim();
       const geo = geocodeCity(cityRaw);
-      const city = geo ? geo.city : cityRaw;
       // Coordonnées GPS réelles fournies par le navigateur (bouton « Utiliser ma
       // position exacte »). Si valides, elles priment sur le centre-ville du
       // dictionnaire pour placer la fiche à la vraie position du pro.
       const clientLat = (body.lat != null && body.lat !== '' && isFinite(Number(body.lat))) ? Number(body.lat) : null;
       const clientLng = (body.lng != null && body.lng !== '' && isFinite(Number(body.lng))) ? Number(body.lng) : null;
+
+      // Localisation précise obligatoire : on ne fabrique jamais une ville par
+      // défaut. Priorité : ville reconnue > coordonnées réelles (adresse/GPS).
+      let city;
+      let country;
+      let lat;
+      let lng;
+      if (geo) {
+        city = geo.city;
+        country = geo.country;
+        lat = clientLat != null ? clientLat : geo.lat;
+        lng = clientLng != null ? clientLng : geo.lng;
+      } else if (clientLat != null && clientLng != null) {
+        const resolved = resolveVendorCity(clientLat, clientLng, body.country || null);
+        city = cityRaw || (resolved ? resolved.city : '');
+        country = resolved ? resolved.country : null;
+        lat = clientLat;
+        lng = clientLng;
+      } else {
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Ville non reconnue. Sélectionnez une ville de la liste ou renseignez votre adresse exacte pour la géolocalisation.' }));
+        return;
+      }
+
       const category = String(body.category || '').trim() || 'salon';
       const logo = String(body.logo || '').slice(0, 500000); // data URL logo (max 500 Ko)
       // Véhicule du livreur validé AVANT création du compte (évite tout compte orphelin).
@@ -6656,9 +6851,10 @@ function handleHttp(req, res) {
         pinHash: pin ? hashSecret(pin) : null,
         passwordHash: password ? hashSecret(password) : null,
         logo, category, city,
-        country: geo ? geo.country : null,
-        lat: clientLat != null ? clientLat : (geo ? geo.lat : null),
-        lng: clientLng != null ? clientLng : (geo ? geo.lng : null),
+        address: address || null,
+        country: country,
+        lat: lat,
+        lng: lng,
         createdAt: nowIso()
       };
       users.push(user);
@@ -8116,12 +8312,12 @@ function handleHttp(req, res) {
     const list = paymentMethods.map(function (m) {
       const isMM = !!m.operator;
       return Object.assign({}, m, {
-        mode: isMM ? operatorMode(m.operator) : paymentModeActive(),
+        mode: isMM ? operatorMode(m.operator) : (paymentsLive() ? 'live' : 'demo'),
         configured: isMM ? operatorConfigured(m.operator) : true
       });
     });
     res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, methods: list, devise: DEVISE, paymentMode: paymentModeActive() }));
+    res.end(JSON.stringify({ ok: true, methods: list, devise: DEVISE, paymentMode: (paymentsLive() ? 'live' : 'demo') }));
     return;
   }
 
@@ -8131,7 +8327,7 @@ function handleHttp(req, res) {
       return { id: op.id, label: op.label, code: op.code, fee: op.fee, feeLabel: op.feeLabel, countries: op.countries, mode: operatorMode(id), configured: operatorConfigured(id) };
     });
     res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, operators: ops, paymentMode: paymentModeActive() }));
+    res.end(JSON.stringify({ ok: true, operators: ops, paymentMode: (paymentsLive() ? 'live' : 'demo') }));
     return;
   }
 
@@ -8140,6 +8336,7 @@ function handleHttp(req, res) {
     readJsonBody(req, function (err, body) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
+      if (PAYMENT_TEST_GUARD) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : opération de paiement non autorisée.' })); return; }
       const user = userFromReq(req);
       const result = initiateMobilePayment({
         operator: String(body.operator || ''),
@@ -8225,20 +8422,19 @@ function handleHttp(req, res) {
 
   if (urlPath === '/api/boutique/order') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    if (PAYMENT_TEST_GUARD) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : opération de paiement non autorisée.' })); return; }
     readJsonBody(req, function (err, body) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
       const user = userFromReq(req);
       // Moment du règlement : « maintenant » (Mobile Money immédiat) ou
-      // « livraison » (commande enregistrée en attente « a_regler », réglée
-      // plus tard par le client depuis son suivi de commande).
-      // Dans les deux cas le règlement est EXCLUSIVEMENT en Mobile Money :
-      // aucun mode « espèces » n'existe dans le tunnel.
+      // « escrow » (paiement immédiat séquestré, libéré à la réception).
+      // Le règlement est EXCLUSIVEMENT en Mobile Money : aucun mode « espèces ».
       const paymentTimingRaw = String(body.paymentTiming || '').toLowerCase();
-      const paymentTiming = (paymentTimingRaw === 'livraison' || paymentTimingRaw === 'escrow') ? paymentTimingRaw : 'maintenant';
+      const paymentTiming = (paymentTimingRaw === 'escrow') ? 'escrow' : 'maintenant';
       let op = null;
       let provider = null;
-      const demo = paymentModeActive() !== 'live';
+      const demo = !paymentsLive();
       if (paymentTiming === 'maintenant' || paymentTiming === 'escrow') {
         const opId = String(body.operator || '').toLowerCase();
         op = operatorById(opId);
@@ -8285,7 +8481,7 @@ function handleHttp(req, res) {
         discount: discount,
         fulfillment: fulfillment,
         address: String(body.address || '').trim(),
-        status: paymentTiming === 'livraison' ? 'a_regler' : 'en_attente',
+        status: 'en_attente',
         paymentTiming: paymentTiming,
         operator: op ? op.id : '',
         operatorLabel: op ? op.label : '',
@@ -8300,15 +8496,6 @@ function handleHttp(req, res) {
 
       boutiqueOrders.unshift(order);
       saveBoutiqueOrders();
-
-      // Paiement à la livraison / sur place : la commande existe désormais
-      // côté serveur SANS transaction ni opérateur (aucun débit à ce stade).
-      // Le client la réglera par Mobile Money depuis son suivi de commande.
-      if (paymentTiming === 'livraison') {
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo, total: total, subtotal: subtotal, deliveryFee: deliveryFee, discount: discount, status: order.status, paymentTiming: 'livraison' }));
-        return;
-      }
 
       // Mode démo (aucune passerelle live) : le règlement immédiat est simulé.
       // La commande est créée puis soldée immédiatement, comme le ferait le
@@ -8412,6 +8599,7 @@ function handleHttp(req, res) {
    * stock, crédite le prestataire et le notifie en temps réel. */
   if (urlPath === '/api/boutique/order/pay') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    if (PAYMENT_TEST_GUARD) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : opération de paiement non autorisée.' })); return; }
     readJsonBody(req, function (err, body) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
@@ -8426,7 +8614,7 @@ function handleHttp(req, res) {
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      const demo = paymentModeActive() !== 'live';
+      const demo = !paymentsLive();
       if (!demo && provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
       const total = Math.round(Number(order.total) || 0);
       const reference = 'MGO-' + order.orderNo + '-REG-' + Date.now();
@@ -8516,6 +8704,41 @@ function handleHttp(req, res) {
     return;
   }
 
+  /* -------- Commandes du client (module « Accueil » / « Mes commandes ») --------
+   * Source de vérité : boutiqueOrders côté serveur, filtrée par clientId.
+   * Les KPI du dashboard client doivent refléter les vraies commandes du
+   * compte, jamais un jeu de données localStorage. */
+  if (urlPath === '/api/client/orders') {
+    if (req.method !== 'GET') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const user = userFromReq(req);
+    if (!user || (user.role !== 'client' && user.role !== 'cliente')) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+    const orders = boutiqueOrders
+      .filter(function (o) { return o && o.clientId === user.id; })
+      .map(function (o) {
+        const items = Array.isArray(o.items) ? o.items : [];
+        const service = items.map(function (it) {
+          return (it.name || 'Article') + (Number(it.qty) > 1 ? ' × ' + Number(it.qty) : '');
+        }).join(' ; ') || 'Produit';
+        return {
+          id: o.id,
+          orderNo: o.orderNo,
+          status: clientOrderStatus(o),
+          amount: Math.round(Number(o.total) || 0),
+          vendorName: o.vendorName || 'Boutique',
+          vendorId: o.vendorId || '',
+          fulfillment: o.fulfillment || 'retrait',
+          service: service,
+          paymentTiming: o.paymentTiming || '',
+          payment: o.operatorLabel || 'Mobile money',
+          clientCity: o.clientCity || '',
+          createdAt: o.createdAt || null
+        };
+      });
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, orders: orders }));
+    return;
+  }
+
   /* -------- Commandes du pro (module « Commandes » du dashboard) --------
    * Source de vérité : boutiqueOrders côté serveur, filtrée par l'identité du
    * vendeur/prestataire connecté. Le localStorage client n'est plus qu'un
@@ -8582,6 +8805,7 @@ function handleHttp(req, res) {
   /* -------- Paiement Wave (checkout redirect, mode live) -------- */
   if (urlPath === '/api/payment/wave/session') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    if (PAYMENT_TEST_GUARD) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : opération de paiement non autorisée.' })); return; }
     readJsonBody(req, function (err, body) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
@@ -8687,6 +8911,16 @@ function handleHttp(req, res) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
       const opId = String(body.operator || '').toLowerCase();
+      if (PAYMENT_TEST_GUARD) {
+        const country = String(body.country || 'SN').toUpperCase();
+        if (country !== 'SN') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : pays Sénégal (SN) requis.' })); return; }
+        const currency = String(body.currency || 'XOF').toUpperCase();
+        if (currency !== 'XOF') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : devise XOF requise.' })); return; }
+        if (opId !== 'orange') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : seul Orange Money Sénégal est autorisé.' })); return; }
+        if (Number(body.amount) !== 100) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : montant fixe 100 FCFA (XOF) requis.' })); return; }
+        if (paymentTestChargeIssued) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Test : une seule transaction autorisée.' })); return; }
+        paymentTestChargeIssued = true; // posé AVANT l'appel Bictorys → au plus un appel réel
+      }
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
@@ -8790,6 +9024,79 @@ function handleHttp(req, res) {
       res.end(JSON.stringify({ ok: true }));
     });
     req.on('error', function () { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'corps illisible' })); });
+    return;
+  }
+
+  /* -------- Webhook Bictorys (notification serveur→serveur) -------- */
+  if (urlPath === '/api/payment/bictorys/webhook') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    let raw = '';
+    req.on('data', function (c) { raw += c; if (raw.length > 1024 * 1024) req.destroy(); });
+    req.on('end', function () {
+      // Toujours répondre 200 (Bictorys réessaie sinon), même si la signature
+      // est invalide, le JSON mal formé ou la transaction introuvable. Aucune
+      // donnée sensible (clé, téléphone, email) n'est journalisée ici.
+      if (!bictorys || !bictorys.verifyWebhookSignature(raw, req.headers)) {
+        console.warn('[Bictorys webhook] signature invalide ou secret absent — événement ignoré.');
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      let event = null;
+      try { event = JSON.parse(raw || '{}'); } catch (e) { event = null; }
+      if (!event || typeof event !== 'object') {
+        console.warn('[Bictorys webhook] corps JSON mal formé — événement ignoré.');
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      const transactionId = event.id || event.transactionId || null;
+      const reference = event.paymentReference || event.merchantReference || null;
+      const status = String(event.status || '');
+      const pspName = String(event.pspName || '').toLowerCase();
+      const txn = transactions.find(function (t) {
+        return (transactionId && t.operatorRef === transactionId) || (reference && t.reference === reference);
+      });
+      if (txn) {
+        // Anti-fraude : montant, devise ET fournisseur (pspName) doivent
+        // correspondre à la commande et au mode de paiement attendu.
+        const amountOk = Math.round(Number(event.amount) || 0) === Math.round(Number(txn.amount) || 0);
+        const currencyOk = String(event.currency || '').toUpperCase() === String(txn.currency || DEVISE).toUpperCase();
+        const expectedPsp = bictorys.paymentTypeFor(txn.operator) || '';
+        const pspOk = pspName !== '' && pspName === String(expectedPsp).toLowerCase();
+        // Seuls les états non terminaux peuvent évoluer vers le succès : une
+        // transaction déjà failed/cancelled ne peut pas être réactivée.
+        const nonTerminal = txn.status === 'pending' || txn.status === 'initiated';
+
+        if (bictorys.isCompletedStatus(status) && amountOk && currencyOk && pspOk && nonTerminal) {
+          txn.status = 'completed';
+          txn.mode = 'live';
+          txn.paidAt = new Date().toISOString();
+          txn.providerRef = transactionId || txn.operatorRef;
+          saveTransactions();
+          settleTransaction(txn);
+        } else if (bictorys.isFailedStatus(status) && txn.status !== 'completed') {
+          txn.status = 'failed';
+          txn.failedReason = 'Paiement ' + (status || 'échoué');
+          saveTransactions();
+        } else if (bictorys.isCompletedStatus(status) && !nonTerminal) {
+          // Succès tardif sur une transaction déjà terminée : pas de règlement.
+          console.warn('[Bictorys webhook] succès ignoré (transaction déjà terminée)', {
+            txnId: txn.id, statutActuel: txn.status, statutRecu: status
+          });
+        } else {
+          // Incohérence montant / devise / fournisseur : ne pas solder.
+          console.error('[Bictorys webhook] incohérence rejetée', {
+            txnId: txn.id,
+            attendu: { amount: txn.amount, currency: txn.currency, psp: expectedPsp },
+            recu: { amount: event.amount, currency: event.currency, psp: event.pspName }
+          });
+        }
+      }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true }));
+    });
+    req.on('error', function () { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true })); });
     return;
   }
 
@@ -9317,6 +9624,7 @@ function handleHttp(req, res) {
       if (lat == null || lng == null) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Coordonnées lat/lng requises.' })); return; }
       c.lat = lat; c.lng = lng; c.locationUpdatedAt = nowIso();
       saveCouriers();
+      notifyAssignedMovement(c.id);
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, courier: publicCourier(c) }));
     });
@@ -10216,6 +10524,7 @@ function handleDeliveryConnection(ws, req) {
       if (c && lat != null && lng != null) {
         c.lat = lat; c.lng = lng; c.locationUpdatedAt = nowIso();
         saveCouriers();
+        notifyAssignedMovement(c.id);
       }
     }
     if (msg.type === 'ping') sendDelivery(ws, { type: 'pong' });
@@ -10257,7 +10566,12 @@ httpServer.listen(HTTP_PORT, HOST, () => {
   console.log('  Port HTTP     : ' + HTTP_PORT);
   console.log('  DATA_DIR      : ' + DATA_DIR);
   console.log('  Stockage      : ' + (fs.existsSync(DATA_DIR) ? 'OK (' + DATA_DIR + ')' : 'INDISPONIBLE'));
-  console.log('  Paiement      : ' + (paymentModeActive() === 'live' ? 'LIVE (opérateur connecté)' : 'DÉMO (paiements simulés — aucun débit réel)'));
+  if (paymentConfig.live) {
+    console.log('  Paiement      : LIVE (' + paymentConfig.env + ' — opérateur connecté)');
+  } else {
+    console.log('  Paiement      : DÉMO (aucun appel opérateur — mode fermé)');
+    paymentConfig.errors.forEach(function (msg) { console.error('[Paiement] configuration refusée : ' + msg); });
+  }
   console.log('  SMS           : ' + (sms && sms.configured()
     ? (sms.sandbox() ? 'eSMS Africa (bac à sable — livraison simulée)' : 'eSMS Africa (production)')
     : 'non configuré — codes journalisés côté serveur'));

@@ -5066,7 +5066,7 @@ html.dark {
           if (d.clientPhone) CLIENT.phone = d.clientPhone;
           if (d.courierName) DRIVER.name = d.courierName;
           if (d.courierId) DRIVER.id = d.courierId;
-          if (d.vehicle) DRIVER.vehicleType = prodVehicleType(d.vehicle);
+          if (d.courierVehicle || d.vehicle) DRIVER.vehicleType = prodVehicleType(d.courierVehicle || d.vehicle);
 
           // Catégorie de fret + chaîne de preuve réelles
           if (d.deliveryType && DELIVERY_TYPES[d.deliveryType]) {
@@ -5085,15 +5085,44 @@ html.dark {
             ve.innerHTML = '<span class="veh-ico">' + vehicleSvg(DRIVER.vehicleType, 14, 'currentColor') + '</span> ' + vehicleLabel(DRIVER.vehicleType);
           }
 
-          // Marqueurs carte (si des coordonnées réelles sont fournies)
-          if (d.pickupLat != null && d.pickupLng != null && typeof driverMarker !== 'undefined' && driverMarker) {
-            driverPos = [d.pickupLat, d.pickupLng];
+          // Marqueurs carte : position live réelle du livreur (sinon point de
+          // ramassage) + point de livraison réel. Aucune coordonnée arbitraire.
+          var hasDriver = false, hasDest = false;
+          var liveLat = d.courierLat != null ? d.courierLat : d.pickupLat;
+          var liveLng = d.courierLng != null ? d.courierLng : d.pickupLng;
+          if (liveLat != null && liveLng != null && typeof driverMarker !== 'undefined' && driverMarker) {
+            driverPos = [liveLat, liveLng];
             driverMarker.setLatLng(driverPos);
+            if (!map.hasLayer(driverMarker)) driverMarker.addTo(map);
+            hasDriver = true;
           }
           if (d.deliveryLat != null && d.deliveryLng != null && typeof destMarker !== 'undefined' && destMarker) {
             destPos = [d.deliveryLat, d.deliveryLng];
             destMarker.setLatLng(destPos);
+            if (!map.hasLayer(destMarker)) destMarker.addTo(map);
+            hasDest = true;
+            if (d.deliveryAddress) {
+              var dp = document.createElement('div');
+              var dpTitle = document.createElement('strong');
+              dpTitle.textContent = 'Point de livraison';
+              dp.appendChild(dpTitle);
+              dp.appendChild(document.createElement('br'));
+              dp.appendChild(document.createTextNode(d.deliveryAddress));
+              destMarker.setPopupContent(dp);
+            }
           }
+          if (typeof routeLine !== 'undefined' && routeLine) {
+            if (hasDriver && hasDest) {
+              routeLine.setLatLngs([driverPos, destPos]);
+              if (!map.hasLayer(routeLine)) routeLine.addTo(map);
+            } else if (map.hasLayer(routeLine)) {
+              map.removeLayer(routeLine);
+            }
+          }
+          var realPts = [];
+          if (hasDriver) realPts.push(driverPos);
+          if (hasDest) realPts.push(destPos);
+          if (realPts.length) fitDriverAndDestination(realPts, true);
 
           // Statut → timeline + libellé
           if (typeof setTimelineStatus === 'function') setTimelineStatus(prodStatusToStep(d.status));
@@ -5129,6 +5158,11 @@ html.dark {
           // Masque le sélecteur de rôle (démo) : le rôle vient de la session.
           var rs = document.getElementById('role-selector');
           if (rs) rs.style.display = 'none';
+          // Retire les marqueurs/itinéraire de démonstration (Dakar) : seules les
+          // coordonnées réelles de la course seront affichées, sans position fictive.
+          if (typeof driverMarker !== 'undefined' && driverMarker && map.hasLayer(driverMarker)) map.removeLayer(driverMarker);
+          if (typeof destMarker !== 'undefined' && destMarker && map.hasLayer(destMarker)) map.removeLayer(destMarker);
+          if (typeof routeLine !== 'undefined' && routeLine && map.hasLayer(routeLine)) map.removeLayer(routeLine);
           prodLoad();
           prodConnectWs();
           prodStartPoll();

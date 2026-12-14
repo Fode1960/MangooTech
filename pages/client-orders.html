@@ -1156,8 +1156,64 @@ html.dark {
   function fmt(n) {
     return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
+  // Commandes réelles du client, chargées depuis le serveur (source de vérité).
+  // Le localStorage n'est plus utilisé afin d'éviter les commandes fantômes.
+  var SERVER_ORDERS = [];
   function myOrders() {
-    try { return window.MangooClient.getMyOrders(); } catch (e) { return []; }
+    return SERVER_ORDERS;
+  }
+  function serverOrderDate(ts, city) {
+    if (!ts) return '';
+    try {
+      if (window.MangooClient && window.MangooClient.dateLabel) return window.MangooClient.dateLabel(ts, city);
+    } catch (e) {}
+    return String(ts).slice(0, 10);
+  }
+  function serverOrderTime(ts, city) {
+    if (!ts) return '';
+    try {
+      if (window.MangooClient && window.MangooClient.timeLabel) return window.MangooClient.timeLabel(ts, city);
+    } catch (e) {}
+    return '';
+  }
+  function mapServerOrder(o) {
+    var amount = Math.round(Number(o.amount) || 0);
+    var city = o.clientCity || '';
+    return {
+      id: o.id || '',
+      orderId: o.id || '',
+      provider: o.vendorName || 'Boutique',
+      initials: initialsOf(o.vendorName || ''),
+      service: o.service || 'Commande',
+      amount: String(amount),
+      amountN: amount,
+      date: serverOrderDate(o.createdAt, city),
+      time: serverOrderTime(o.createdAt, city),
+      status: o.status || 'en-cours',
+      paymentTiming: o.paymentTiming || '',
+      payment: o.payment || 'Mobile money',
+      createdAt: o.createdAt || null
+    };
+  }
+  function loadOrders() {
+    var token = '';
+    try { token = localStorage.getItem('mgt_token') || ''; } catch (e) {}
+    var headers = { 'Accept': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    fetch('/api/client/orders', { headers: headers, cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 401) return { ok: true, orders: [] };
+        return r.json();
+      })
+      .then(function (data) {
+        var list = (data && Array.isArray(data.orders)) ? data.orders : [];
+        SERVER_ORDERS = list.map(mapServerOrder);
+        render();
+      })
+      .catch(function () {
+        SERVER_ORDERS = [];
+        render();
+      });
   }
   function statusMeta(status) {
     if (status === 'livree') return { cls: 'badge-livree', dot: 'badge-dot-livree', text: 'Livrée' };
@@ -1318,9 +1374,12 @@ html.dark {
     },
     cancel: function (orderId) {
       if (!window.confirm('Voulez-vous vraiment annuler la commande #' + orderId + ' ?')) return;
-      if (window.MangooClient && typeof window.MangooClient.cancelOrder === 'function') {
-        window.MangooClient.cancelOrder(orderId);
-      }
+      // L'annulation serveur n'est pas encore exposée : on marque la commande
+      // localement pour ce chargement uniquement (à brancher sur un endpoint).
+      SERVER_ORDERS = SERVER_ORDERS.map(function (x) {
+        if (x.id === orderId) x.status = 'annulee';
+        return x;
+      });
       showToast('Commande #' + orderId + ' annulée');
       render();
     },
@@ -1340,11 +1399,8 @@ html.dark {
         body: JSON.stringify({ orderNo: o.id, orderId: o.orderId || '' })
       }).then(function (r) { return r.json(); }).then(function (d) {
         if (d && d.ok) {
-          if (window.MangooClient && typeof window.MangooClient.updateOrderStatus === 'function') {
-            window.MangooClient.updateOrderStatus(orderId, 'livree');
-          }
           showToast('Commande #' + orderId + ' confirmée. Le vendeur est payé.');
-          render();
+          loadOrders();
         } else {
           showToast((d && d.error) || 'Confirmation impossible pour le moment.');
         }
@@ -1414,7 +1470,7 @@ html.dark {
     if (hdName) hdName.textContent = name;
   }
 
-  render();
+  loadOrders();
   syncIdentity();
 })();
 </script>
