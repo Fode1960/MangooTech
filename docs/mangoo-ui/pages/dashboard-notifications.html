@@ -476,21 +476,21 @@ html.dark {
               <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="inbox" class="w-5 h-5"></i></span>
             </div>
             <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Aujourd'hui</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
+            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]" id="kpi-today">0</p>
           </div>
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-center justify-between mb-3">
               <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="clock-3" class="w-5 h-5"></i></span>
             </div>
             <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Cette semaine</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
+            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]" id="kpi-week">0</p>
           </div>
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-center justify-between mb-3">
               <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="check-check" class="w-5 h-5"></i></span>
             </div>
             <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Toutes lues</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
+            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]" id="kpi-read">0</p>
           </div>
         </div>
 
@@ -590,69 +590,164 @@ html.dark {
     <script>lucide.createIcons();</script>
     <script>
     (function () {
-      // Comportement de production des notifications : marquage individuel,
-      // « tout marquer comme lu », compteurs et pastille de cloche synchronisés.
-      function unreadCount() {
-        return document.querySelectorAll('.notif-item[data-unread="true"]').length;
+      // Module « Notifications » branché sur la source serveur /api/notifications.
+      // Chaque commande réglée (directe ou live) crée une notification côté
+      // serveur ; cette page l'affiche, la filtre et la marque comme lue.
+      var items = [];
+
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
       }
-      function refresh() {
-        var n = unreadCount();
+
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+      function formatTime(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        var now = new Date();
+        var sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+        var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+        if (sameDay) return 'Aujourd\'hui · ' + hm;
+        return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + hm;
+      }
+
+      function isToday(iso) {
+        var d = new Date(iso); var n = new Date();
+        return !isNaN(d.getTime()) && d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+      }
+      function isThisWeek(iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return false;
+        return (Date.now() - d.getTime()) < 7 * 24 * 3600 * 1000;
+      }
+
+      var CAT_ICON = { commande: 'shopping-bag', avis: 'star', paiement: 'wallet', systeme: 'info' };
+
+      function renderList() {
+        var list = document.getElementById('notif-list');
+        if (!list) return;
+        if (!items.length) {
+          list.innerHTML = '<div class="flex flex-col items-center justify-center py-12 text-center">' +
+            '<i data-lucide="bell" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i>' +
+            '<p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune notification</p>' +
+            '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Vos alertes commandes, avis et paiements apparaîtront ici.</p></div>';
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+        var html = '';
+        items.forEach(function (n) {
+          var unread = !n.read;
+          var icon = CAT_ICON[n.category] || 'bell';
+          html += '<div class="js-notif notif-item cursor-pointer border-b border-[rgb(var(--mgt-border))] last:border-b-0 ' +
+            (unread ? 'bg-[rgb(var(--mgt-primary-50))]' : '') +
+            '" data-unread="' + (unread ? 'true' : 'false') + '" data-category="' + escHtml(n.category || '') + '" data-id="' + escHtml(n.id || '') + '" tabindex="0" role="button">' +
+            '<div class="flex items-start gap-3 p-4 hover:bg-[rgb(var(--mgt-muted))] transition-colors">' +
+            '<span class="mt-1 w-2.5 h-2.5 rounded-full shrink-0" style="background:' + (unread ? 'rgb(var(--mgt-accent))' : 'rgb(var(--mgt-border))') + ';"></span>' +
+            '<span class="mt-0.5 w-9 h-9 rounded-lg bg-[rgb(var(--mgt-muted))] flex items-center justify-center text-[rgb(var(--mgt-primary))] shrink-0"><i data-lucide="' + icon + '" class="w-4.5 h-4.5"></i></span>' +
+            '<div class="flex-1 min-w-0">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + escHtml(n.title) + '</p>' +
+                (unread ? '<span class="unread-badge text-[10px] font-bold text-white bg-[rgb(var(--mgt-accent))] px-2 py-0.5 rounded-full">Nouveau</span>' : '') +
+              '</div>' +
+              '<p class="text-sm text-[rgb(var(--mgt-muted-foreground))] mt-0.5">' + escHtml(n.body) + '</p>' +
+              '<time class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(formatTime(n.createdAt)) + '</time>' +
+            '</div></div></div>';
+        });
+        list.innerHTML = html;
+        if (window.lucide) lucide.createIcons();
+        wireItems();
+      }
+
+      function updateKPIs() {
+        var unread = items.filter(function (n) { return !n.read; }).length;
+        var today = items.filter(function (n) { return isToday(n.createdAt); }).length;
+        var week = items.filter(function (n) { return isThisWeek(n.createdAt); }).length;
+        var read = items.filter(function (n) { return n.read; }).length;
+
         var badge = document.getElementById('header-unread-badge');
         var kpi = document.getElementById('kpi-unread');
+        var kpiToday = document.getElementById('kpi-today');
+        var kpiWeek = document.getElementById('kpi-week');
+        var kpiRead = document.getElementById('kpi-read');
         var dot = document.getElementById('header-bell-dot');
-        if (badge) {
-          badge.textContent = n + (n > 1 ? ' non lues' : ' non lue');
-          badge.style.display = n ? '' : 'none';
-        }
-        if (kpi) kpi.textContent = String(n);
-        if (dot) dot.style.display = n ? '' : 'none';
         var btn = document.getElementById('btn-mark-all-read');
-        if (btn) btn.style.opacity = n ? '1' : '0.4';
+
+        if (badge) {
+          badge.textContent = unread + (unread > 1 ? ' non lues' : ' non lue');
+          badge.style.display = unread ? '' : 'none';
+        }
+        if (kpi) kpi.textContent = String(unread);
+        if (kpiToday) kpiToday.textContent = String(today);
+        if (kpiWeek) kpiWeek.textContent = String(week);
+        if (kpiRead) kpiRead.textContent = String(read);
+        if (dot) dot.style.display = unread ? '' : 'none';
+        if (btn) btn.style.opacity = unread ? '1' : '0.4';
       }
-      function markRead(item) {
-        if (item.getAttribute('data-unread') !== 'true') return;
-        item.setAttribute('data-unread', 'false');
-        item.classList.remove('bg-[rgb(var(--mgt-primary-50))]');
-        var b = item.querySelector('.unread-badge');
-        if (b) b.remove();
-        refresh();
+
+      function postRead(payload) {
+        return fetch('/api/notifications/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(function () { /* silencieux */ });
       }
-      document.querySelectorAll('.notif-item').forEach(function (item) {
-        item.addEventListener('click', function () { markRead(item); });
-        item.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); markRead(item); }
+
+      function markRead(id) {
+        var n = items.find(function (x) { return x.id === id; });
+        if (!n || n.read) return;
+        n.read = true;
+        postRead({ id: id });
+        renderList();
+        updateKPIs();
+      }
+
+      function markAllRead() {
+        if (!items.some(function (n) { return !n.read; })) return;
+        items.forEach(function (n) { n.read = true; });
+        postRead({ all: true });
+        renderList();
+        updateKPIs();
+      }
+
+      function wireItems() {
+        document.querySelectorAll('.js-notif').forEach(function (item) {
+          item.addEventListener('click', function () { markRead(item.getAttribute('data-id')); });
+          item.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); markRead(item.getAttribute('data-id')); }
+          });
         });
-      });
-      var markAll = document.getElementById('btn-mark-all-read');
-      if (markAll) {
-        markAll.addEventListener('click', function () {
-          document.querySelectorAll('.notif-item[data-unread="true"]').forEach(markRead);
-        });
+      }
+
+      function load() {
+        fetch('/api/notifications', { headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.json().catch(function () { return { notifications: [] }; }); })
+          .then(function (res) {
+            items = Array.isArray(res.notifications) ? res.notifications : [];
+            renderList();
+            updateKPIs();
+            applyFilter(currentFilter);
+          })
+          .catch(function () {
+            items = [];
+            renderList();
+            updateKPIs();
+          });
       }
 
       // --- Filtrage par catégorie ---
       var ACTIVE_CLS = 'notif-filter-btn px-3 py-1.5 rounded-lg bg-[rgb(var(--mgt-primary))] text-white text-xs font-semibold';
       var INACTIVE_CLS = 'notif-filter-btn px-3 py-1.5 rounded-lg border border-[rgb(var(--mgt-border))] text-xs font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))]';
       var filterBtns = document.querySelectorAll('.notif-filter-btn');
+      var currentFilter = 'all';
       function applyFilter(category) {
+        currentFilter = category;
         document.querySelectorAll('.js-notif').forEach(function (item) {
           var cat = item.getAttribute('data-category') || '';
           item.hidden = !(category === 'all' || cat === category);
         });
-        var list = document.getElementById('notif-list');
-        if (!list) return;
-        var children = list.children;
-        for (var i = 0; i < children.length; i++) {
-          var node = children[i];
-          if (node.classList && node.classList.contains('divide-y')) {
-            var visible = 0;
-            node.querySelectorAll('.js-notif').forEach(function (n) {
-              if (!n.hidden) visible++;
-            });
-            var header = children[i - 1];
-            if (header) header.hidden = (visible === 0);
-          }
-        }
       }
       filterBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -662,6 +757,9 @@ html.dark {
           applyFilter(btn.getAttribute('data-filter'));
         });
       });
+
+      var markAll = document.getElementById('btn-mark-all-read');
+      if (markAll) markAll.addEventListener('click', markAllRead);
 
       // La cloche du header ramène en haut de la liste et réinitialise le filtre.
       var goNotifs = document.getElementById('btn-go-notifs');
@@ -677,7 +775,13 @@ html.dark {
         });
       }
 
-      refresh();
+      // Re-synchronise quand on revient sur l'onglet (une commande a pu arriver
+      // pendant que le dashboard était en arrière-plan).
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) load();
+      });
+
+      load();
     })();
     </script>
 

@@ -1641,7 +1641,8 @@ window.__mgtInitBoutique = function () {
       if (window.MangooPayment && typeof window.MangooPayment.collect === 'function') {
         confirmBtn.disabled = true;
         var orderVendorId = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
-        var clientName = 'Client', clientPhone = '', clientEmail = '', clientCity = '';
+        var clientName = 'Client', clientPhone = '', clientEmail = '', clientCity = '', clientTz = '';
+        try { clientTz = (window.MangooClient && window.MangooClient.detectBrowserTimeZone) ? window.MangooClient.detectBrowserTimeZone() : (Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch (e) {}
         try {
           if (window.MangooClient && window.MangooClient.getUser) {
             var _cu = window.MangooClient.getUser();
@@ -1668,6 +1669,7 @@ window.__mgtInitBoutique = function () {
             clientPhone: clientPhone,
             clientEmail: clientEmail,
             clientCity: clientCity,
+            clientTz: clientTz,
             deviceId: deviceId(),
             code: (appliedDiscount && appliedDiscount.code) || '',
             codeType: (appliedDiscount && appliedDiscount.type) || '',

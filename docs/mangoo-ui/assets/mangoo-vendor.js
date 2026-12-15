@@ -446,7 +446,7 @@
     var s = String(cityOrZone || '').trim();
     if (!s) return detectVendorTz() || 'Europe/Paris';
     if (s.indexOf('/') !== -1) return s; // déjà un fuseau IANA
-    return VENDOR_CITY_TZ[s.toLowerCase()] || 'Europe/Paris';
+    return VENDOR_CITY_TZ[s.toLowerCase()] || 'Africa/Dakar';
   }
   var VENDOR_MONTHS = ['Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aout', 'Sep', 'Oct', 'Nov', 'Dec'];
   function pad2tz(n) { n = Number(n) || 0; return (n < 10 ? '0' : '') + n; }

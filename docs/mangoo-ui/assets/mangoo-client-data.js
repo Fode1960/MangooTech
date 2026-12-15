@@ -444,6 +444,8 @@
     dateLabel: dateLabel,
     timeLabel: timeLabel,
     amountNumber: amountNumber,
+    detectBrowserTimeZone: detectBrowserTimeZone,
+    timeZoneForCity: timeZoneForCity,
     MONTHS: MONTHS,
     getWallet: getWallet,
     getBalance: getBalance,
