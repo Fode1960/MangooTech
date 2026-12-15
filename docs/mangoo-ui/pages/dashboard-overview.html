@@ -527,7 +527,7 @@ html.dark {
               <span class="caption text-[rgb(var(--mgt-muted-foreground))] bg-[rgb(var(--mgt-muted))] px-2.5 py-1 rounded-lg">Cette semaine</span>
             </div>
             <!-- Empty state: aucune donnée disponible -->
-            <div class="flex flex-col items-center justify-center py-12 text-center">
+            <div id="chart-activity-empty" class="flex flex-col items-center justify-center py-12 text-center">
               <i data-lucide="bar-chart-3" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i>
               <p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p>
               <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Les statistiques d'activité apparaîtront ici dès que vous recevrez des commandes.</p>
@@ -826,12 +826,82 @@ html.dark {
         })
         .catch(function () { /* conserve le placeholder en cas d'erreur */ });
 
-      // 3) Graphique — aucune donnée démo (empty state conservé)
+      // 3) Graphique — ventes réelles des 7 derniers jours (aucune donnée démo)
       var chart = document.getElementById('chart-activity');
       if (chart) {
         var ch = chart.querySelector('h2');
         if (ch) ch.textContent = 'Ventes récentes';
+        var chBadge = chart.querySelector('span.caption');
+        if (chBadge) chBadge.textContent = '7 derniers jours';
       }
+
+      var localOrders = (window.MangooVendor && window.MangooVendor.ordersForVendor) ? window.MangooVendor.ordersForVendor(vendor) : [];
+
+      function renderSalesChart(orders) {
+        var el = document.getElementById('chart-activity');
+        if (!el) return;
+        var now = new Date();
+        var days = [];
+        for (var i = 6; i >= 0; i--) {
+          var dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+          days.push({ d: dd, label: dd.getDate() + '/' + (dd.getMonth() + 1), value: 0 });
+        }
+        var hasOrder = false;
+        (orders || []).forEach(function (o) {
+          if (!o) return;
+          var ts = o.createdAt || o.ts || null;
+          if (!ts) return;
+          var d = new Date(ts);
+          if (String(o.status || '') === 'annulee') return;
+          var amt = Number(o.amountN != null ? o.amountN : o.amount) || 0;
+          for (var k = 0; k < days.length; k++) {
+            if (d.getFullYear() === days[k].d.getFullYear() && d.getMonth() === days[k].d.getMonth() && d.getDate() === days[k].d.getDate()) {
+              days[k].value += amt;
+              hasOrder = true;
+              break;
+            }
+          }
+        });
+
+        var empty = document.getElementById('chart-activity-empty');
+        var svg = el.querySelector('svg#sales-chart-svg');
+        if (!hasOrder) {
+          if (empty) empty.style.display = '';
+          if (svg) svg.remove();
+          return;
+        }
+        if (empty) empty.style.display = 'none';
+        if (!svg) {
+          svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('id', 'sales-chart-svg');
+          svg.setAttribute('viewBox', '0 0 600 220');
+          svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+          svg.setAttribute('class', 'w-full');
+          svg.setAttribute('style', 'height:220px;');
+          svg.setAttribute('role', 'img');
+          svg.setAttribute('aria-label', 'Ventes des 7 derniers jours');
+          el.appendChild(svg);
+        }
+
+        var W = 600, H = 220, padT = 18, padB = 26, padL = 10, padR = 10;
+        var cw = W - padL - padR, chh = H - padT - padB;
+        var max = 0;
+        days.forEach(function (b) { if (b.value > max) max = b.value; });
+        if (max <= 0) max = 1;
+        var n = days.length, slot = cw / n, barW = Math.max(6, slot * 0.5);
+        var bars = [];
+        days.forEach(function (b, idx) {
+          var h = Math.round((b.value / max) * chh);
+          if (b.value > 0 && h < 2) h = 2;
+          var x = padL + slot * idx + (slot - barW) / 2;
+          var y = padT + chh - h;
+          bars.push('<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + barW.toFixed(1) + '" height="' + h + '" rx="3" fill="rgb(var(--mgt-primary-500))"/>');
+          if (b.value > 0) bars.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 5) + '" text-anchor="middle" font-size="10" fill="rgb(var(--mgt-muted-foreground))">' + fmtFCFA(b.value) + '</text>');
+          bars.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="rgb(var(--mgt-muted-foreground))">' + b.label + '</text>');
+        });
+        svg.innerHTML = bars.join('');
+      }
+      renderSalesChart(localOrders);
 
       // 4) Dernières ventes : commandes serveur (source de vérité) fusionnées
       // avec le repli local, pour que les commandes directes en boutique soient
@@ -881,7 +951,6 @@ html.dark {
         }
 
         // Repli immédiat : commandes déjà enregistrées localement.
-        var localOrders = (window.MangooVendor && window.MangooVendor.ordersForVendor) ? window.MangooVendor.ordersForVendor(vendor) : [];
         renderRecent(localOrders);
 
         // Source de vérité : GET /api/orders (commandes live + boutique).
@@ -899,6 +968,7 @@ html.dark {
               merged.push(o);
             });
             renderRecent(merged);
+            renderSalesChart(merged);
           });
         }
       }

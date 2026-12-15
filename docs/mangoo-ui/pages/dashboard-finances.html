@@ -485,14 +485,14 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Revenus du mois</p>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> —</span>
               </div>
-              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
+              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]"><span id="month-revenue">0</span> <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
             </div>
             <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
               <div class="flex items-center justify-between mb-3">
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Commissions MangooTech</p>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-muted-foreground))]" id="commission-rate">8 %</span>
               </div>
-              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
+              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]"><span id="commission-total">0</span> <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
               <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]" id="commission-keep">vous gardez 92 %</p>
             </div>
             <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
@@ -500,14 +500,14 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Versements reçus</p>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="check" class="w-3 h-3"></i> 0</span>
               </div>
-              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
+              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]"><span id="payouts-total">0</span> <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
             </div>
             <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
               <div class="flex items-center justify-between mb-3">
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">En attente</p>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-warning)/0.15)] text-[rgb(var(--mgt-accent-700))]"><i data-lucide="clock" class="w-3 h-3"></i> 0</span>
               </div>
-              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
+              <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]"><span id="pending-total">0</span> <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></p>
             </div>
           </div>
         </div>
@@ -1191,6 +1191,109 @@ html.dark {
     }).join('');
   }
 
+  // ---- Cartes KPI + graphique des revenus (données réelles du wallet) ----
+  var chartMode = 'month';
+  var chartTxns = [];
+
+  function isCreditKind(t) {
+    var k = t && t.kind;
+    return k === 'boutique-order-settlement' || k === 'negotiation-settlement' || k === 'delivery-earning';
+  }
+
+  function setKpiValue(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = fmt(value);
+  }
+
+  function applyFinanceKpis(txns) {
+    var now = new Date();
+    var y = now.getFullYear(), m = now.getMonth();
+    var monthRevenue = 0, monthCommission = 0, payouts = 0, pending = 0;
+    (txns || []).forEach(function (t) {
+      if (!t) return;
+      var amt = Number(t.amount) || 0;
+      var total = Number(t.total) || amt;
+      var fee = Number(t.feeAmount) || 0;
+      if (fee <= 0 && total > amt) fee = total - amt;
+      var d = t.paidAt || t.createdAt;
+      var dt = d ? new Date(d) : null;
+      if (isCreditKind(t)) {
+        if (dt && dt.getFullYear() === y && dt.getMonth() === m) {
+          monthRevenue += amt;
+          monthCommission += fee;
+        }
+        if (t.status && t.status !== 'completed' && t.status !== 'settled') pending += amt;
+      } else if (t.kind === 'versement' || t.kind === 'payout' || t.kind === 'vendor-payout') {
+        payouts += amt;
+      }
+    });
+    setKpiValue('month-revenue', monthRevenue);
+    setKpiValue('commission-total', monthCommission);
+    setKpiValue('payouts-total', payouts);
+    setKpiValue('pending-total', pending);
+  }
+
+  function renderRevenueChart(txns, mode) {
+    var svg = document.getElementById('revenue-chart');
+    if (!svg) return;
+    var now = new Date();
+    var buckets = [];
+    var i;
+    if (mode === 'year') {
+      var m0 = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+      for (i = 0; i < 12; i++) buckets.push({ label: m0[i], value: 0 });
+      (txns || []).forEach(function (t) {
+        if (!isCreditKind(t)) return;
+        var d = t.paidAt || t.createdAt;
+        if (!d) return;
+        var dt = new Date(d);
+        if (dt.getFullYear() === now.getFullYear()) buckets[dt.getMonth()].value += (Number(t.amount) || 0);
+      });
+    } else {
+      var dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      for (i = 1; i <= dim; i++) buckets.push({ label: String(i), value: 0 });
+      (txns || []).forEach(function (t) {
+        if (!isCreditKind(t)) return;
+        var d = t.paidAt || t.createdAt;
+        if (!d) return;
+        var dt = new Date(d);
+        if (dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth()) buckets[dt.getDate() - 1].value += (Number(t.amount) || 0);
+      });
+    }
+
+    var W = 600, H = 220, padT = 16, padB = 26, padL = 8, padR = 8;
+    var cw = W - padL - padR, chh = H - padT - padB;
+    var max = 0;
+    buckets.forEach(function (b) { if (b.value > max) max = b.value; });
+    if (max <= 0) max = 1;
+    var n = buckets.length, slot = cw / n, barW = Math.max(2, slot * 0.6);
+    var parts = [];
+    parts.push('<line x1="' + padL + '" y1="' + padT + '" x2="' + (W - padR) + '" y2="' + padT + '" stroke="rgb(var(--mgt-border))" stroke-width="1"/>');
+    var labelEvery = mode === 'year' ? 1 : Math.ceil(n / 12);
+    for (i = 0; i < n; i++) {
+      var b = buckets[i];
+      var h = Math.round((b.value / max) * chh);
+      if (b.value > 0 && h < 2) h = 2;
+      var x = padL + slot * i + (slot - barW) / 2;
+      var y = padT + chh - h;
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + barW.toFixed(1) + '" height="' + h + '" rx="2" fill="rgb(var(--mgt-primary-500))"/>');
+      if (b.value > 0) parts.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (y - 4) + '" text-anchor="middle" font-size="9" fill="rgb(var(--mgt-muted-foreground))">' + fmt(Math.round(b.value)) + '</text>');
+      if (mode === 'year' || (i % labelEvery === 0)) parts.push('<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9" fill="rgb(var(--mgt-muted-foreground))">' + b.label + '</text>');
+    }
+    svg.innerHTML = parts.join('');
+  }
+
+  function setChartMode(mode) {
+    chartMode = mode;
+    var on = 'px-3 py-1.5 rounded-lg bg-[rgb(var(--mgt-primary-50))] text-[rgb(var(--mgt-primary-700))] text-xs font-semibold transition-colors';
+    var off = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors';
+    var bm = document.getElementById('chart-mode-month');
+    var by = document.getElementById('chart-mode-year');
+    if (bm) bm.className = (mode === 'month' ? on : off);
+    if (by) by.className = (mode === 'year' ? on : off);
+    renderRevenueChart(chartTxns, chartMode);
+  }
+
   // Synchronise d'abord le solde vendeur local (alimenté par les commandes
   // passées côté client), puis tente l'API pour l'historique complet.
   function syncLocalWallet() {
@@ -1213,6 +1316,9 @@ html.dark {
           // chaque commande passée côté client) : on ne l'écrase PAS avec le
           // solde serveur, sinon un achat récent serait effacé de l'affichage.
           renderTransactions(res.transactions);
+          chartTxns = res.transactions || [];
+          applyFinanceKpis(chartTxns);
+          renderRevenueChart(chartTxns, chartMode);
         }
         // Ré-affiche toujours le solde local + la règle de versement (prioritaires).
         syncLocalWallet();
@@ -1317,6 +1423,11 @@ html.dark {
 
   var btn = document.getElementById('btn-recharge');
   if (btn) btn.addEventListener('click', openRecharge);
+
+  var btnMonth = document.getElementById('chart-mode-month');
+  var btnYear = document.getElementById('chart-mode-year');
+  if (btnMonth) btnMonth.addEventListener('click', function () { setChartMode('month'); });
+  if (btnYear) btnYear.addEventListener('click', function () { setChartMode('year'); });
 
   // Charge l'historique réel (recharges + paiements Offre du jour) au démarrage.
   setPayoutDate();
