@@ -3220,6 +3220,57 @@ function boutiqueOrderForId(id) {
   return boutiqueOrders.find(function (o) { return o && (o.id === i || o.orderNo === i); }) || null;
 }
 
+/* Notifications internes : source de vérité serveur pour le module
+ * « Notifications » du dashboard (cloche + page dédiée). Chaque achat
+ * (direct ou live) notifie le vendeur concerné. Persistées dans
+ * data/notifications.json et poussées en temps réel sur la socket. */
+const NOTIFICATIONS_FILE = path.join(DATA_DIR, 'notifications.json');
+let notifications = [];
+
+function loadNotifications() {
+  try {
+    if (fs.existsSync(NOTIFICATIONS_FILE)) {
+      const data = JSON.parse(fs.readFileSync(NOTIFICATIONS_FILE, 'utf8'));
+      if (Array.isArray(data)) {
+        notifications = data;
+        console.log('[Notifs] chargées :', notifications.length);
+        return;
+      }
+    }
+  } catch (e) { console.error('[Notifs] illisibles, réinitialisation :', e.message); }
+  notifications = [];
+}
+
+function saveNotifications() {
+  writeJsonAtomic('notifications.json', notifications);
+}
+
+function addNotification(userId, userType, category, title, body, link) {
+  const n = {
+    id: 'notif-' + crypto.randomBytes(6).toString('hex'),
+    userId: String(userId || ''),
+    userType: String(userType || ''),
+    category: String(category || 'systeme'),
+    title: String(title || ''),
+    body: String(body || ''),
+    link: String(link || ''),
+    read: false,
+    createdAt: nowIso()
+  };
+  notifications.unshift(n);
+  if (notifications.length > 500) notifications = notifications.slice(0, 500);
+  saveNotifications();
+
+  // Pousse la notification en temps réel au prestataire concerné.
+  const ws = vendorSockets.get(String(userId || ''));
+  if (ws && ws.readyState === 1) {
+    try {
+      ws.send(JSON.stringify({ type: 'notification-new', notification: n }));
+    } catch (e) {}
+  }
+  return n;
+}
+
 // Statuts opérationnels exposés au module « Commandes » du dashboard pro.
 // Ils sont distincts du statut financier serveur (a_regler, en_attente, payee,
 // sequestre…) pour ne jamais corrompre le cycle de règlement Mobile Money.
@@ -4295,6 +4346,15 @@ function releaseBoutiqueOrder(order, txnId) {
   order.commissionAmount = commission;
   order.settlementAmount = net;
   saveBoutiqueOrders();
+  // Notifie le prestataire via le module « Notifications » (cloche + page).
+  addNotification(
+    String(order.vendorId || ''),
+    'vendeur',
+    'commande',
+    'Nouvelle commande réglée',
+    'Commande ' + (order.orderNo || order.id) + ' — ' + Math.round(Number(order.total) || 0) + ' FCFA (' + (order.clientName || 'Client') + ')',
+    './dashboard-orders.html'
+  );
   // Notifie le prestataire en temps réel : la commande est soldée (libérée).
   const vendorWs = vendorSockets.get(String(order.vendorId || ''));
   if (vendorWs && vendorWs.readyState === 1) {
@@ -8474,6 +8534,7 @@ function handleHttp(req, res) {
         deviceId: String(body.deviceId || '').trim(),
         clientEmail: String(body.clientEmail || '').trim(),
         clientCity: String(body.clientCity || '').trim(),
+        clientTz: String(body.clientTz || '').trim(),
         items: items,
         subtotal: subtotal,
         deliveryFee: deliveryFee,
@@ -8731,6 +8792,7 @@ function handleHttp(req, res) {
           paymentTiming: o.paymentTiming || '',
           payment: o.operatorLabel || 'Mobile money',
           clientCity: o.clientCity || '',
+          clientTz: o.clientTz || '',
           createdAt: o.createdAt || null
         };
       });
@@ -8763,6 +8825,7 @@ function handleHttp(req, res) {
           clientPhone: o.clientPhone || '',
           clientEmail: o.clientEmail || '',
           clientCity: o.clientCity || '',
+          clientTz: o.clientTz || '',
           service: service,
           amount: fmtAmount(o.total) + ' ' + DEVISE_LABEL,
           fulfillment: o.fulfillment || 'retrait',
@@ -8773,6 +8836,46 @@ function handleHttp(req, res) {
       });
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify({ ok: true, orders: orders }));
+    return;
+  }
+
+  /* -------- Notifications du pro (module « Notifications » + cloche) --------
+   * Source de vérité : notifications.json côté serveur, filtré par l'identité
+   * du vendeur/prestataire connecté. Le localStorage n'est plus qu'un repli. */
+  if (urlPath === '/api/notifications') {
+    if (req.method !== 'GET') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const user = userFromReq(req);
+    if (!isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+    const vid = canonicalRoutingId(user.vendorId || user.id);
+    const list = notifications
+      .filter(function (n) { return n && canonicalRoutingId(n.userId) === vid; })
+      .map(function (n) {
+        return { id: n.id, category: n.category, title: n.title, body: n.body, link: n.link, read: !!n.read, createdAt: n.createdAt };
+      });
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: true, notifications: list }));
+    return;
+  }
+
+  if (urlPath === '/api/notifications/read') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const user = userFromReq(req);
+      if (!isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' })); return; }
+      const vid = canonicalRoutingId(user.vendorId || user.id);
+      let changed = false;
+      if (body.all) {
+        notifications.forEach(function (n) { if (n && canonicalRoutingId(n.userId) === vid && !n.read) { n.read = true; changed = true; } });
+      } else if (body.id) {
+        const n = notifications.find(function (x) { return x && x.id === String(body.id); });
+        if (n && canonicalRoutingId(n.userId) === vid && !n.read) { n.read = true; changed = true; }
+      }
+      if (changed) saveNotifications();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true }));
+    });
     return;
   }
 
@@ -10217,6 +10320,7 @@ loadPaymentMethods();
 loadTransactions();
 loadOffresJour();
 loadBoutiqueOrders();
+loadNotifications();
 loadAdminConfig();
 loadCouriers();
 loadDeliveries();

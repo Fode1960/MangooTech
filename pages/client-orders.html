@@ -649,10 +649,10 @@ html.dark {
 
       </div>
       <div class="drawer-footer">
-        <button class="action-btn primary-btn" style="flex:1;justify-content:center;padding:12px;font-size:14px">
+        <button class="action-btn primary-btn" style="flex:1;justify-content:center;padding:12px;font-size:14px" onclick="window.MangooOrders.reorderCurrent()">
           <i data-lucide="rotate-ccw" style="width:16px;height:16px"></i> Re-commander
         </button>
-        <button class="action-btn" style="flex:1;justify-content:center;padding:12px;font-size:14px">
+        <button class="action-btn" style="flex:1;justify-content:center;padding:12px;font-size:14px" onclick="window.MangooOrders.contactCurrent()">
           <i data-lucide="message-circle" style="width:16px;height:16px"></i> Contacter
         </button>
       </div>
@@ -1159,6 +1159,7 @@ html.dark {
   // Commandes réelles du client, chargées depuis le serveur (source de vérité).
   // Le localStorage n'est plus utilisé afin d'éviter les commandes fantômes.
   var SERVER_ORDERS = [];
+  var currentOrder = null;
   function myOrders() {
     return SERVER_ORDERS;
   }
@@ -1178,17 +1179,18 @@ html.dark {
   }
   function mapServerOrder(o) {
     var amount = Math.round(Number(o.amount) || 0);
-    var city = o.clientCity || '';
+    var tz = o.clientTz || o.clientCity || '';
     return {
       id: o.id || '',
       orderId: o.id || '',
+      vendorId: o.vendorId || '',
       provider: o.vendorName || 'Boutique',
       initials: initialsOf(o.vendorName || ''),
       service: o.service || 'Commande',
       amount: String(amount),
       amountN: amount,
-      date: serverOrderDate(o.createdAt, city),
-      time: serverOrderTime(o.createdAt, city),
+      date: serverOrderDate(o.createdAt, tz),
+      time: serverOrderTime(o.createdAt, tz),
       status: o.status || 'en-cours',
       paymentTiming: o.paymentTiming || '',
       payment: o.payment || 'Mobile money',
@@ -1346,6 +1348,7 @@ html.dark {
     openDrawer: function (orderId) {
       var o = myOrders().find(function (x) { return x.id === orderId; });
       if (!o) return;
+      currentOrder = o;
       var s = statusMeta(o.status);
       var el = function (id) { return document.getElementById(id); };
       el('drawer-title').textContent = 'Detail Commande #' + o.id;
@@ -1371,6 +1374,20 @@ html.dark {
       el('order-drawer').classList.add('open');
       document.body.style.overflow = 'hidden';
       if (window.lucide) lucide.createIcons();
+    },
+    reorderCurrent: function () {
+      if (!currentOrder) return;
+      var vid = currentOrder.vendorId || '';
+      location.href = './fiche-boutique.html' + (vid ? '?vendorId=' + encodeURIComponent(vid) : '');
+    },
+    contactCurrent: function () {
+      if (!currentOrder) return;
+      var vid = currentOrder.vendorId || '';
+      var name = currentOrder.provider || '';
+      var qs = [];
+      if (vid) qs.push('vendorId=' + encodeURIComponent(vid));
+      if (name) qs.push('to=' + encodeURIComponent(name));
+      location.href = './chat.html' + (qs.length ? '?' + qs.join('&') : '');
     },
     cancel: function (orderId) {
       if (!window.confirm('Voulez-vous vraiment annuler la commande #' + orderId + ' ?')) return;

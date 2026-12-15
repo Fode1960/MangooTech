@@ -402,6 +402,8 @@
     dateLabel: dateLabel,
     timeLabel: timeLabel,
     amountNumber: amountNumber,
+    detectBrowserTimeZone: detectBrowserTimeZone,
+    timeZoneForCity: timeZoneForCity,
     MONTHS: MONTHS,
     fetchServerWallet: fetchServerWallet
   };

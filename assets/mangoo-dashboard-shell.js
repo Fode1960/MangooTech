@@ -308,6 +308,7 @@
   }
 
   function getNotifs() {
+    if (Array.isArray(serverNotifs)) return serverNotifs;
     var role = currentNotifRole();
     var n = readJSON(NOTIF_KEY, null);
     var roleMatches = Array.isArray(n) && n.length > 0 && n[0]._role === role;
@@ -321,8 +322,36 @@
     return getNotifs().filter(function (n) { return n.unread; }).length;
   }
   function setAllRead() {
-    var n = getNotifs().map(function (x) { x.unread = false; return x; });
-    writeJSON(NOTIF_KEY, n);
+    if (Array.isArray(serverNotifs)) {
+      serverNotifs.forEach(function (x) { x.unread = false; });
+      fetch('/api/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true }) }).catch(function () { /* silencieux */ });
+    } else {
+      var n = getNotifs().map(function (x) { x.unread = false; return x; });
+      writeJSON(NOTIF_KEY, n);
+    }
+  }
+
+  // Notifications serveur (source de vérité). Une fois chargées, elles
+  // remplacent le localStorage statique pour la cloche du header.
+  var serverNotifs = null;
+  function formatNotifTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function syncNotifsFromServer() {
+    fetch('/api/notifications', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (res) {
+        if (!res || !Array.isArray(res.notifications)) return;
+        serverNotifs = res.notifications.map(function (n) {
+          return { id: n.id, title: n.title, body: n.body, time: formatNotifTime(n.createdAt), unread: !n.read };
+        });
+        updateBellBadge();
+      })
+      .catch(function () { /* garde le repli localStorage */ });
   }
 
   function injectStyle() {
@@ -1040,6 +1069,10 @@
     var vendor = global.MangooVendor ? global.MangooVendor.current() : { name: 'DAN Boutique', role: 'vendeur' };
 
     if (bell) buildNotifications(bell);
+    syncNotifsFromServer();
+    window.addEventListener('visibilitychange', function () {
+      if (!document.hidden) syncNotifsFromServer();
+    });
     if (account) buildAccount(account, vendor);
     if (search) buildSearch(search);
     buildMobileNav();

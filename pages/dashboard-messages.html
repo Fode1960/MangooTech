@@ -1133,7 +1133,7 @@ html.dark {
         var qp;
         try { qp = new URLSearchParams(location.search); } catch (e) { return null; }
         var from = qp.get('from');
-        var fromName = qp.get('fromName');
+        var fromName = qp.get('fromName') || qp.get('client');
         var kind = qp.get('kind');
         var mode = qp.get('mode');
         if (!from && !fromName) return null;
@@ -1146,6 +1146,16 @@ html.dark {
         }
         for (var j = 0; j < list.length; j++) {
           if (list[j].getAttribute('data-name') === name) return list[j];
+        }
+        // Repli normalisé (insensible à la casse et aux espaces) pour ouvrir la
+        // conversation même si le nom du client dans la commande diffère
+        // légèrement de celui affiché dans l'annuaire (ex. « Dida » vs « Dida DANSO »).
+        var norm = normalizeName(name);
+        if (norm) {
+          for (var k = 0; k < list.length; k++) {
+            var cn = normalizeName(list[k].getAttribute('data-name') || '');
+            if (cn && (norm === cn || norm.indexOf(cn) === 0 || cn.indexOf(norm) === 0)) return list[k];
+          }
         }
         return null;
       }
