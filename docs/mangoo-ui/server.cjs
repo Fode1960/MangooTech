@@ -5614,6 +5614,18 @@ function handleLiveOrder(ws, msg) {
   boutiqueOrders.unshift(order);
   saveBoutiqueOrders();
 
+  // Notification persistée du vendeur (module « Notifications ») : les
+  // commandes live doivent alimenter la cloche + la page, au même titre que
+  // les commandes boutique réglées par Mobile Money.
+  addNotification(
+    canonicalRoutingId(room.vendorId),
+    'vendeur',
+    'commande',
+    'Nouvelle commande live',
+    'Commande ' + orderId + ' — ' + total + ' FCFA (' + fromName + ')',
+    './dashboard-orders.html'
+  );
+
   // Notification temps réel. On sépare les destinataires : le vendeur reçoit la
   // version complète (coordonnées du client pour le suivi), les spectateurs ne
   // reçoivent qu'un résumé sans données personnelles.
