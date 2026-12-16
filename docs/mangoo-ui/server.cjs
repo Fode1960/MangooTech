@@ -3388,12 +3388,14 @@ function addNotification(userId, userType, category, title, body, link) {
 }
 
 // Statut côté client d'une commande boutique (module « Accueil » / « Mes
-// commandes »). `payee` = réglée/reçue → livrée ; `annulee` = annulée ; tout
-// le reste (en_attente, a_regler, sequestre) est en cours.
+// commandes »). Une commande réglée (`payee`, `sequestre`, `confirmee`, …)
+// n'est PAS une livraison : elle reste « en cours » tant que le vendeur ne
+// l'a pas marquée `livree`. Seul `livree` (réellement livrée) et `annulee`
+// sortent de l'état « en cours », pour ne jamais afficher un statut fictif.
 function clientOrderStatus(order) {
   const s = String((order && order.status) || '').toLowerCase();
   if (s === 'annulee') return 'annulee';
-  if (s === 'payee') return 'livree';
+  if (s === 'livree') return 'livree';
   return 'en-cours';
 }
 

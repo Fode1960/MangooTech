@@ -763,14 +763,27 @@ html.dark {
       }
 
       var vendorId = vendor.vendorId || 'pro-41cafa4bcb31';
-      var solde = (window.MangooVendor && typeof window.MangooVendor.getVendorBalance === 'function')
-        ? window.MangooVendor.getVendorBalance(vendorId) : 0;
       setKpi('kpi-orders', 'Ventes ce mois', '0', '');
-      setKpi('kpi-revenue', 'Solde disponible', fmtFCFA(solde) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
+      setKpi('kpi-revenue', 'Solde disponible', '0 <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
       setKpi('kpi-clients', 'Produits en stock', '0', '');
       setKpi('kpi-messages', 'Commandes à livrer', '0', '');
       swapKpiIcon('kpi-clients', 'package');
       swapKpiIcon('kpi-messages', 'truck');
+
+      // Solde disponible : source de vérité = GET /api/wallet (`net` dérivé du
+      // journal BCEAO/UEMOA). Le portefeuille localStorage ne doit plus servir
+      // de référence, sinon le solde reste figé (ex. 25 500 au lieu du vrai net).
+      (function loadWalletBalance() {
+        var h = { 'Accept': 'application/json' };
+        try { var t = localStorage.getItem('mgt_token'); if (t) h['Authorization'] = 'Bearer ' + t; } catch (e) {}
+        fetch('/api/wallet', { headers: h, cache: 'no-store' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (d) {
+            var net = Math.round(Number(d && d.net) || 0);
+            setKpi('kpi-revenue', 'Solde disponible', fmtFCFA(net) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
+          })
+          .catch(function () { /* conserve le placeholder en cas d'erreur réseau */ });
+      })();
 
       // KPI dynamiques — les valeurs ci-dessus sont des placeholders.
       var monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -802,8 +815,10 @@ html.dark {
       collectOrders(function (orders) {
         var ventes = 0, aLivrer = 0;
         (orders || []).forEach(function (o) {
-          var st = o && o.status;
-          if (st === 'commandee' || st === 'en-cours' || st === 'en_attente' || st === 'en-attente') aLivrer += 1;
+          // « À livrer » = toute commande non livrée et non annulée, y compris
+          // celles déjà payées (`payee`/`confirmee`/`en-preparation`/`en-livraison`).
+          var st = String((o && o.status) || '').toLowerCase();
+          if (st !== 'livree' && st !== 'annulee') aLivrer += 1;
           var ts = o && (o.createdAt || o.ts);
           if (ts) {
             var t = new Date(ts).getTime();
@@ -814,11 +829,13 @@ html.dark {
         setKpi('kpi-messages', 'Commandes à livrer', String(aLivrer), '');
       });
 
-      // Produits en stock : somme des quantités en inventaire (GET /inventaire).
-      fetch('/inventaire?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
+      // Produits en stock : somme des quantités du CATALOGUE (le stock d'un
+      // produit boutique y est décrémenté à chaque vente). L'inventaire séparé
+      // est vide pour une boutique, d'où l'ancien « 0 » à tort.
+      fetch('/catalogue?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (d) {
-          var items = (d && Array.isArray(d.inventaire)) ? d.inventaire : [];
+          var items = (d && Array.isArray(d.catalogue)) ? d.catalogue : [];
           var stock = items.reduce(function (s, it) {
             return s + (Number(it && (it.stock != null ? it.stock : 0)) || 0);
           }, 0);
