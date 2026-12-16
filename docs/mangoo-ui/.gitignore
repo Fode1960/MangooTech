@@ -32,6 +32,8 @@ data/negotiations.json
 data/booster-stats.json
 data/inventaire-mouvements.json
 data/offres-jour.json
+data/boutique-orders.json
+data/notifications.json
 
 # Sauvegardes locales (ne pas versionner)
 backups/

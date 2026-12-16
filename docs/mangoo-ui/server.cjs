@@ -10282,9 +10282,16 @@ function handleHttp(req, res) {
     const changes = {};
 
     // Transactions : ne conserver que les paiements réels (hors modes démo).
+    // Exception : les écritures de règlement (vente boutique, négociation,
+    // livraison) sont des lignes de journal légitimes à conserver — elles
+    // alimentent le « net » dérivé des Finances du pro, indépendamment du
+    // mode de paiement (démo ou interne) qui les a produites.
     if (Array.isArray(transactions) && transactions.length) {
       const kept = transactions.filter(function (t) {
-        return t && !['sandbox', 'wallet', 'internal'].includes(t.mode);
+        if (!t) return false;
+        const kind = String(t.kind || '');
+        if (LEDGER_CREDIT_KINDS.indexOf(kind) >= 0) return true;
+        return !['sandbox', 'wallet', 'internal'].includes(t.mode);
       });
       if (kept.length !== transactions.length) {
         transactions = kept;
@@ -10352,6 +10359,120 @@ function handleHttp(req, res) {
   }
 
 /* ------------------------------------------------------------------ *
+ *  Réconciliation des données boutique (idempotente, au démarrage)
+ * ------------------------------------------------------------------ *
+ *  Répare les données corrompues par d'anciens flux qui créaient, à
+ *  côté de la vraie commande réglée, un doublon « direct » non réglé
+ *  (statut commandee/en_attente sans opérateur ni transaction), et qui
+ *  ne traçaient pas la ligne de règlement « boutique-order-settlement »
+ *  nécessaire au module Finances. Chaque règle est idempotente :
+ *  relancer le serveur ne produit aucun effet supplémentaire.
+ * ------------------------------------------------------------------ */
+  function reconcileBoutiqueData() {
+    const changes = {};
+
+    // 1. Déduplication des commandes : une commande non réglée, sans
+    //    opérateur (produite par l'ancien /api/boutique/direct-order) qui
+    //    double une commande réglée du même vendeur/client/panier/montant
+    //    dans une fenêtre courte est supprimée. On ne supprime jamais une
+    //    commande unique, même encore en attente de règlement.
+    function orderSignature(o) {
+      const items = (Array.isArray(o.items) ? o.items : []).map(function (it) {
+        const pid = String((it && it.productId) || (it && it.name) || '');
+        return pid + 'x' + Math.max(1, Math.round(Number((it && it.qty) || 1)));
+      }).sort().join('|');
+      const clientKey = String(o.clientId || '') || normalizePhone(String(o.clientPhone || '')) || String(o.deviceId || '');
+      return [canonicalRoutingId(o.vendorId), clientKey, Math.round(Number(o.total) || 0), items].join('::');
+    }
+    function closeInTime(a, b) {
+      const ta = a && a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b && b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (!ta || !tb) return true;
+      return Math.abs(ta - tb) <= 15 * 60 * 1000;
+    }
+    const paidOrders = boutiqueOrders.filter(function (o) {
+      const s = String(o && o.status || '').toLowerCase();
+      return s === 'payee' || s === 'sequestre';
+    });
+    const dropIds = {};
+    paidOrders.forEach(function (p) {
+      const key = orderSignature(p);
+      boutiqueOrders.forEach(function (o) {
+        if (!o || o === p || dropIds[o.id]) return;
+        const s = String(o.status || '').toLowerCase();
+        const unpaidDup = (s === 'commandee' || s === 'en_attente')
+          && !o.transactionId && !o.paidAt && !o.operator
+          && orderSignature(o) === key && closeInTime(p, o);
+        if (unpaidDup) dropIds[o.id] = true;
+      });
+    });
+    const dropCount = Object.keys(dropIds).length;
+    if (dropCount) {
+      boutiqueOrders = boutiqueOrders.filter(function (o) { return !o || !dropIds[o.id]; });
+      saveBoutiqueOrders();
+      changes.commandes = dropCount;
+    }
+
+    // 2. Déduplication des notifications vendeur : un même contenu (même
+    //    commande) ne doit apparaître qu'une fois. On garde la plus récente.
+    const seenNotifs = {};
+    let notifRemoved = 0;
+    notifications = notifications.filter(function (n) {
+      if (!n) return false;
+      const key = [String(n.userId || ''), String(n.category || ''), String(n.title || ''), String(n.body || '')].join('::');
+      if (seenNotifs[key]) { notifRemoved++; return false; }
+      seenNotifs[key] = true;
+      return true;
+    });
+    if (notifRemoved) {
+      saveNotifications();
+      changes.notifications = notifRemoved;
+    }
+
+    // 3. Reconstruit les lignes de règlement manquantes pour chaque commande
+    //    boutique réglée, afin que les Finances reflètent les ventes réelles.
+    let rebuilt = 0;
+    boutiqueOrders.forEach(function (o) {
+      if (!o) return;
+      const s = String(o.status || '').toLowerCase();
+      if (s !== 'payee' && s !== 'sequestre') return;
+      const oid = String(o.id || '');
+      const already = transactions.some(function (t) {
+        return t && t.kind === 'boutique-order-settlement'
+          && String((t.meta && t.meta.orderId) || t.reference || '') === oid;
+      });
+      if (already) return;
+      const vendorKey = canonicalRoutingId(o.vendorId);
+      const vendorUser = userByRoutingId(o.vendorId);
+      const gross = Math.round(Number(o.total) || 0);
+      const rate = planCommissionFor(o.vendorId);
+      const commission = Math.round(gross * rate / 100);
+      const net = gross - commission;
+      recordTransaction({
+        userId: vendorKey,
+        userType: vendorUser ? vendorUser.role : 'vendeur',
+        kind: 'boutique-order-settlement',
+        operator: o.operator || '',
+        operatorLabel: o.operatorLabel || '',
+        amount: net,
+        feeAmount: commission,
+        description: 'Vente boutique — ' + (o.orderNo || o.id),
+        reference: oid,
+        mode: 'internal',
+        status: 'completed',
+        paidAt: o.paidAt || nowIso(),
+        meta: { orderId: o.id, orderNo: o.orderNo, vendorId: o.vendorId }
+      });
+      rebuilt++;
+    });
+    if (rebuilt) changes.reglements = rebuilt;
+
+    if (Object.keys(changes).length) {
+      console.log('[Réconciliation boutique] données réparées :', JSON.stringify(changes));
+    }
+  }
+
+/* ------------------------------------------------------------------ *
  *  Démarrage
  * ------------------------------------------------------------------ *
  *  - Vérifie/crée DATA_DIR (jamais de réinitialisation des données).
@@ -10389,6 +10510,7 @@ loadPushPrefs();
 ensureVapidKeys();
 guardVapidRotation();
 sanitizeRuntimeData();
+reconcileBoutiqueData();
 
 const httpServer = http.createServer(handleHttp);
 
