@@ -322,6 +322,36 @@
             });
         }
 
+        // Règlement démo (aucune redirection) d'une commande immédiate : poste
+        // l'ordre au serveur, qui le crée et le solde en mode démo, puis résout
+        // avec le détail de commande pour que l'appelant puisse confirmer.
+        function settleOrderDemo(op) {
+          var payload = Object.assign({}, opts.order, { operator: op.id, phone: state.phone });
+          fetch('/api/boutique/order', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify(payload)
+          }).then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (!d || !d.ok) { reject(new Error((d && d.error) || 'Paiement indisponible.')); return; }
+              resolve({
+                operator: op.id,
+                operatorLabel: op.label || 'Mobile money',
+                phone: state.phone,
+                orderId: d.orderId || '',
+                orderNo: d.orderNo || '',
+                total: (typeof d.total === 'number' ? d.total : amount),
+                subtotal: (typeof d.subtotal === 'number' ? d.subtotal : 0),
+                deliveryFee: (typeof d.deliveryFee === 'number' ? d.deliveryFee : 0),
+                status: d.status || 'payee',
+                paymentTiming: d.paymentTiming || opts.order.paymentTiming || 'maintenant',
+                items: opts.order.items || [],
+                fulfillment: opts.order.fulfillment || 'retrait',
+                address: opts.order.address || ''
+              });
+            }).catch(function (e) { reject(e); });
+        }
+
         function feeSummary() {
           var op = selectedOperator();
           var fee = feeFor(op, amount);
@@ -426,7 +456,14 @@
             if (!code || code.length < 4) { errEl.textContent = 'Saisissez le code reçu.'; otpInput.focus(); return; }
             errEl.textContent = '';
             state.otp = code;
+            var op = selectedOperator();
             close();
+            // Commande immédiate en mode démo : on crée/sole la commande côté
+            // serveur (pas de redirection), puis on résout avec son détail.
+            if (opts.order && typeof opts.order === 'object' && !isRedirectOperator(op)) {
+              settleOrderDemo(op);
+              return;
+            }
             resolve({ operator: state.operator, phone: state.phone, otp: state.otp });
           };
           otpInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') confirm.click(); });

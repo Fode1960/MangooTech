@@ -5608,27 +5608,10 @@ function handleLiveOrder(ws, msg) {
     updatedAt: nowIso()
   };
   liveOrdersLog.push(order);
-  // Persiste la commande live dans l'historique boutique partagé : elle doit
-  // apparaître dans le module « Commandes » (GET /api/orders) comme n'importe
-  // quelle commande boutique, et rester visible après un rechargement.
-  boutiqueOrders.unshift(order);
-  saveBoutiqueOrders();
-
-  // Notification persistée du vendeur (module « Notifications ») : les
-  // commandes live doivent alimenter la cloche + la page, au même titre que
-  // les commandes boutique réglées par Mobile Money.
-  addNotification(
-    canonicalRoutingId(room.vendorId),
-    'vendeur',
-    'commande',
-    'Nouvelle commande live',
-    'Commande ' + orderId + ' — ' + total + ' FCFA (' + fromName + ')',
-    './dashboard-orders.html'
-  );
-
-  // Notification temps réel. On sépare les destinataires : le vendeur reçoit la
-  // version complète (coordonnées du client pour le suivi), les spectateurs ne
-  // reçoivent qu'un résumé sans données personnelles.
+  // NB : la commande « live » réelle (avec paiement Mobile Money, décrément de
+  // stock et écriture Finance) est créée par le client via POST /api/boutique/order
+  // (source: 'live'). Ici on ne fait que notifier le live en temps réel, sans
+  // dupliquer la commande persistée.
   const minimal = {
     type: 'live-order',
     fromName, product, price, priceNum, quantity, delivery,
@@ -8788,11 +8771,12 @@ function handleHttp(req, res) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
       const user = userFromReq(req);
+      const demo = paymentModeActive() !== 'live';
       const opId = String(body.operator || '').toLowerCase();
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      if (provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
+      if (!demo && provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
       const items = rawItems.map(function (it) {
@@ -8833,6 +8817,7 @@ function handleHttp(req, res) {
         discount: discount,
         fulfillment: fulfillment,
         address: String(body.address || '').trim(),
+        source: String(body.source || 'boutique').trim() || 'boutique',
         status: 'en_attente',
         operator: op.id,
         operatorLabel: op.label,
@@ -8844,6 +8829,49 @@ function handleHttp(req, res) {
         commissionAmount: null,
         settlementAmount: null
       };
+
+      boutiqueOrders.unshift(order);
+      saveBoutiqueOrders();
+
+      // Mode démo (aucune passerelle live) : le règlement immédiat est simulé.
+      // La commande est créée puis soldée immédiatement, comme le ferait le
+      // settlement live (décrément du stock, crédit du prestataire, notif).
+      if (demo) {
+        const reference = String(body.reference || ('MGO-' + orderNo + '-' + Date.now()));
+        const txn = recordTransaction({
+          userId: user ? user.id : String(body.userId || ''),
+          userType: user ? user.role : 'client',
+          kind: 'boutique-order',
+          operator: op.id,
+          operatorLabel: op.label,
+          phone: String(body.phone || '').trim(),
+          amount: total,
+          feeAmount: Math.round(total * op.fee),
+          description: 'Commande ' + orderNo + ' - ' + vendorName,
+          reference: reference,
+          meta: {
+            orderId: order.id,
+            orderNo: order.orderNo,
+            vendorId: vendorId,
+            vendorName: vendorName,
+            items: items,
+            total: total,
+            fulfillment: fulfillment,
+            address: order.address
+          },
+          mode: 'demo',
+          status: 'completed',
+          paidAt: nowIso(),
+          providerRef: 'DEMO-' + crypto.randomBytes(4).toString('hex').toUpperCase()
+        });
+        order.transactionId = txn.id;
+        order.updatedAt = nowIso();
+        saveBoutiqueOrders();
+        settleTransaction(txn);
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo, total: total, subtotal: subtotal, deliveryFee: deliveryFee, discount: discount, status: order.status, paymentMode: 'demo' }));
+        return;
+      }
 
       const reference = String(body.reference || ('MGO-' + orderNo + '-' + Date.now()));
       const txn = recordTransaction({
@@ -8871,7 +8899,6 @@ function handleHttp(req, res) {
         status: 'initiated'
       });
       order.transactionId = txn.id;
-      boutiqueOrders.unshift(order);
       saveBoutiqueOrders();
 
       const returnUrl = String(body.returnUrl || siteBase(req) + '/pages/fiche-boutique.html?vendorId=' + encodeURIComponent(vendorId) + '&mgt_checkout=1');
