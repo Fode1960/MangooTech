@@ -3407,7 +3407,11 @@ function mapOrderForDashboard(o) {
     ? items.map(function (it) { return it && it.qty > 1 ? (String(it.name || 'Produit') + ' × ' + it.qty) : String(it.name || 'Produit'); }).join(' ; ')
     : String(o.product || o.service || 'Produit');
   const total = Math.round(Number(o.total != null ? o.total : (o.subtotal != null ? o.subtotal : 0)) || 0);
-  const status = (o.status === 'en_attente' || o.status === 'en-cours') ? 'commandee' : (o.status || 'commandee');
+  const rawStatus = String(o.status || '').toLowerCase();
+  let status;
+  if (rawStatus === 'en_attente' || rawStatus === 'en-cours') status = 'commandee';
+  else if (rawStatus === 'payee' || rawStatus === 'sequestre') status = 'confirmee';
+  else status = o.status || 'commandee';
   return {
     id: o.id || o.orderId || o.orderNo || '',
     orderNo: o.orderNo || o.id || '',
@@ -4247,6 +4251,29 @@ function recordTransaction(fields) {
   return t;
 }
 
+/* ------------------------------------------------------------------ *
+ *  Journal de gains vendeur (BCEAO / UEMOA)
+ * ------------------------------------------------------------------ *
+ *  Aucun solde monétaire n'est stocké : le « net » (commissions/gains
+ *  dus, moins versements) est dérivé à la volée depuis `transactions`.
+ *  La clé utilisée est toujours l'id de routage CANONIQUE afin de
+ *  réconcilier un compte pro et son éventuel doublon (ex. ven-… ↔ pro-…).
+ * ------------------------------------------------------------------ */
+const LEDGER_CREDIT_KINDS = ['negotiation-settlement', 'boutique-order-settlement', 'delivery-earning'];
+const LEDGER_DEBIT_KINDS = ['courier-withdrawal', 'vendor-withdrawal'];
+function ledgerNet(userId) {
+  const id = canonicalRoutingId(userId);
+  let net = 0;
+  for (let i = 0; i < transactions.length; i++) {
+    const t = transactions[i];
+    if (canonicalRoutingId(t.userId) !== id) continue;
+    const a = Math.round(Number(t.amount) || 0);
+    if (LEDGER_CREDIT_KINDS.indexOf(t.kind) >= 0) net += a;
+    else if (LEDGER_DEBIT_KINDS.indexOf(t.kind) >= 0) net -= a;
+  }
+  return net;
+}
+
 function initiateMobilePayment(opts) {
   const op = operatorById(opts.operator);
   if (!op) return { ok: false, error: 'Opérateur inconnu : ' + opts.operator };
@@ -4431,9 +4458,9 @@ function settleTransaction(txn) {
         }
       });
       saveCatalogue();
-      // Crédite le vendeur (net de commission) pour la cohérence comptable.
+      // Crédite le vendeur (net de commission) et trace le règlement au journal.
       const vendorUser = userByRoutingId(order.vendorId);
-      const vendorKey = vendorUser ? vendorUser.id : canonicalRoutingId(order.vendorId);
+      const vendorKey = canonicalRoutingId(order.vendorId);
       const gross = Math.round(Number(order.total) || 0);
       const rate = planCommissionFor(order.vendorId);
       const commission = Math.round(gross * rate / 100);
@@ -4442,6 +4469,24 @@ function settleTransaction(txn) {
       w.balance = Math.round((Number(w.balance) || 0) + net);
       w.updatedAt = now;
       saveWallets();
+      // Ligne « boutique-order-settlement » (gain net vendeur) : alimente les KPI
+      // Finances (revenu du mois, commissions, graphique) et le « net » dérivé
+      // par GET /api/wallet. Clé canonique pour réconcilier le doublon de compte.
+      recordTransaction({
+        userId: vendorKey,
+        userType: vendorUser ? vendorUser.role : 'vendeur',
+        kind: 'boutique-order-settlement',
+        operator: order.operator || '',
+        operatorLabel: order.operatorLabel || '',
+        amount: net,
+        feeAmount: commission,
+        description: 'Vente boutique — ' + (order.orderNo || order.id),
+        reference: String(order.id || ''),
+        mode: 'internal',
+        status: 'completed',
+        paidAt: now,
+        meta: { orderId: order.id, orderNo: order.orderNo, vendorId: order.vendorId }
+      });
       order.commissionRate = rate;
       order.commissionAmount = commission;
       order.settlementAmount = net;
@@ -9154,9 +9199,10 @@ function handleHttp(req, res) {
     const user = userFromReq(req);
     if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée ou invalide.' })); return; }
     const w = walletFor(user.id);
-    const mine = transactions.filter(function (t) { return t.userId === user.id; }).slice(0, 50);
+    const key = routingIdForUser(user) || user.id;
+    const mine = transactions.filter(function (t) { return canonicalRoutingId(t.userId) === key; }).slice(0, 50);
     res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, wallet: w, transactions: mine, devise: DEVISE }));
+    res.end(JSON.stringify({ ok: true, wallet: w, net: ledgerNet(key), transactions: mine, devise: DEVISE }));
     return;
   }
 

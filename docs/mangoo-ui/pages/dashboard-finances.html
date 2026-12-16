@@ -1131,7 +1131,7 @@ html.dark {
   // ===== Historique réel du portefeuille (GET /api/wallet) =====
   function txSign(t) {
     var kind = t && t.kind;
-    if (kind === 'topup' || kind === 'commande' || kind === 'vente' || kind === 'versement' || kind === 'remboursement' || kind === 'credit') return 1;
+    if (kind === 'negotiation-settlement' || kind === 'boutique-order-settlement' || kind === 'delivery-earning' || kind === 'topup' || kind === 'commande' || kind === 'vente' || kind === 'versement' || kind === 'remboursement' || kind === 'credit') return 1;
     return -1;
   }
 
@@ -1146,13 +1146,16 @@ html.dark {
   }
 
   function txTitle(t) {
+    if (t.kind === 'negotiation-settlement') return 'Vente négociée';
+    if (t.kind === 'boutique-order-settlement') return 'Vente boutique';
+    if (t.kind === 'delivery-earning') return 'Gain de livraison';
     if (t.kind === 'topup') return 'Recharge portefeuille';
     if (t.kind === 'offre-jour') return 'Offre du jour';
     if (t.kind === 'offre-jour-renouvellement') return 'Renouvellement offre du jour';
     if (t.kind === 'booster') return 'Badge boosté';
     if (t.kind === 'booster-renew') return 'Renouvellement badge';
     if (t.kind === 'transfer') return 'Transfert';
-    if (t.kind === 'retrait' || t.kind === 'withdrawal') return 'Retrait';
+    if (t.kind === 'retrait' || t.kind === 'withdrawal' || t.kind === 'courier-withdrawal' || t.kind === 'vendor-withdrawal') return 'Retrait';
     return t.description || t.kind || 'Transaction';
   }
 
@@ -1294,34 +1297,24 @@ html.dark {
     renderRevenueChart(chartTxns, chartMode);
   }
 
-  // Synchronise d'abord le solde vendeur local (alimenté par les commandes
-  // passées côté client), puis tente l'API pour l'historique complet.
-  function syncLocalWallet() {
-    if (window.MangooVendor && typeof window.MangooVendor.getVendorBalance === 'function') {
-      window.__mgtBalance = window.MangooVendor.getVendorBalance(currentVendorId());
-      setBalance(window.__mgtBalance);
-    }
-    setPayoutDate();
-  }
-
   function loadWallet() {
-    syncLocalWallet();
+    setPayoutDate();
     if (!window.MangooPayment) return;
     fetch('/api/wallet', { headers: MangooPayment.authHeaders(), cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res && res.ok) {
-          // L'API ne sert ici qu'à charger l'historique des transactions. Le
-          // solde affiché reste celui du portefeuille vendeur local (crédité à
-          // chaque commande passée côté client) : on ne l'écrase PAS avec le
-          // solde serveur, sinon un achat récent serait effacé de l'affichage.
+          // Conformité BCEAO : aucun solde monétaire n'est stocké. « Gains à
+          // encaisser » = net dérivé du journal de transactions (commissions
+          // dues moins versements), source de vérité serveur.
+          var net = Math.round(Number(res.net) || 0);
+          window.__mgtBalance = net;
+          setBalance(net);
           renderTransactions(res.transactions);
           chartTxns = res.transactions || [];
           applyFinanceKpis(chartTxns);
           renderRevenueChart(chartTxns, chartMode);
         }
-        // Ré-affiche toujours le solde local + la règle de versement (prioritaires).
-        syncLocalWallet();
       })
       .catch(function () { /* conserve l'état local si aucune session */ });
   }
