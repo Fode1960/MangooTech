@@ -9905,12 +9905,29 @@ function handleHttp(req, res) {
         // Véhicule : celui demandé par le vendeur, sinon recommandé par la catégorie.
         const vehicle = String(body.vehicle || freight.vehicle || 'moto').trim();
 
+        // Garde de règlement : on ne peut pas créer de course liée à une
+        // commande boutique non réglée (même règle que /api/orders/status).
+        // Sans paiement, la commande reste bloquée et ne peut pas être expédiée.
+        const linkedOrderId = String(body.orderId || body.sourceOrderId || body.boutiqueOrderId || '').trim() || null;
+        if (linkedOrderId) {
+          const linkedOrder = boutiqueOrderForId(linkedOrderId);
+          if (linkedOrder) {
+            const s = String(linkedOrder.status || '').toLowerCase();
+            const paid = s === 'payee' || s === 'sequestre' || !!linkedOrder.paidAt || !!linkedOrder.transactionId || !!linkedOrder.operator;
+            if (!paid) {
+              res.writeHead(409, JSON_HEADERS);
+              res.end(JSON.stringify({ ok: false, error: 'Paiement requis : cette commande n\'a pas encore été réglée (Mobile Money). Impossible de créer la course tant que le paiement n\'est pas confirmé.', code: 'payment-required' }));
+              return;
+            }
+          }
+        }
+
         const delivery = {
           id: 'dlv-' + crypto.randomBytes(6).toString('hex'),
           ref: nextDeliveryRef(),
           vendorId: user.vendorId || user.id,
           vendorName: user.enseigne || user.name,
-          orderId: String(body.orderId || body.sourceOrderId || body.boutiqueOrderId || '').trim() || null,
+          orderId: linkedOrderId,
           pickupAddress: pickupAddress, pickupCity: String(body.pickupCity || '').trim(),
           pickupZone: String(body.pickupZone || '').trim(),
           pickupLat: toNum(body.pickupLat), pickupLng: toNum(body.pickupLng),

@@ -245,7 +245,10 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   // ===== Pont commandes → livraison =====
-  var SHIP_STATUSES = { commandee: 'À expédier', confirmee: 'Confirmée', 'en-preparation': 'En préparation' };
+  // Une commande « commandee » est non réglée (garde paiement) : elle ne doit
+  // pas apparaître dans « Commandes à livrer ». Seules les commandes réglées
+  // (« confirmee » = payée/sequestre) et « en-preparation » sont expédiables.
+  var SHIP_STATUSES = { confirmee: 'Confirmée', 'en-preparation': 'En préparation' };
 
   function loadOrders() {
     return apiGet('/api/orders').then(function (res) {
@@ -259,7 +262,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
 
   function ordersNeedingShipment() {
     return Object.keys(ordersToShip).map(function (k) { return ordersToShip[k]; }).filter(function (o) {
-      return o.fulfillment !== 'retrait' && (o.status === 'commandee' || o.status === 'confirmee' || o.status === 'en-preparation');
+      return o.fulfillment !== 'retrait' && (o.status === 'confirmee' || o.status === 'en-preparation');
     });
   }
 
