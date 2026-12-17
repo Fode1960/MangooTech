@@ -4022,9 +4022,24 @@ function haversineKm(lat1, lng1, lat2, lng2) {
     Math.sin(dLng / 2) * Math.sin(dLng / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+// Délai (ms) après lequel une course toujours « en attente de livreur » est
+// élargie à tous les livreurs en ligne (élargissement automatique).
+const DELIVERY_WIDEN_AFTER_MS = 8 * 60 * 1000; // 8 minutes
+
+// Une course en attente est « élargie » dès qu'elle dépasse le délai sans
+// avoir été acceptée. Elle devient alors visible par tous les livreurs en
+// ligne (hors garde fret lourd), quel que soit leur secteur.
+function deliveryWidened(d) {
+  if (!d || d.status !== 'available') return false;
+  const created = Date.parse(d.createdAt || '');
+  if (!created) return false;
+  return (Date.now() - created) >= DELIVERY_WIDEN_AFTER_MS;
+}
+
 // Un livreur en ligne reçoit une course uniquement s'il est pertinent
-// géographiquement (ville, zone ou rayon). Sans aucune info géo sur la
-// course, on conserve la diffusion large (rétrocompatibilité).
+// géographiquement (ville, zone ou rayon). Après le délai d'élargissement, la
+// course devient visible par tous les livreurs en ligne. Sans aucune info géo
+// sur la course, on conserve la diffusion large (rétrocompatibilité).
 function courierMatchesDelivery(c, d) {
   if (!c || c.status !== 'online') return false;
   // Fret lourd (catégories à pesée : matériaux, agricole, vrac) : seul un
@@ -4032,6 +4047,8 @@ function courierMatchesDelivery(c, d) {
   // légères (nourriture, colis) restent ouvertes à moto/vélo/voiture.
   const freight = catalogEntry(d.deliveryType);
   if (freight && freight.weighing && vehicleRank(c.vehicle) < vehicleRank('camion')) return false;
+  // Élargissement automatique : après le délai, tout livreur en ligne est éligible.
+  if (deliveryWidened(d)) return true;
   const city = d.pickupCity || d.deliveryCity || '';
   const zone = d.pickupZone || d.deliveryZone || '';
   const hasGeo = !!(city || zone || d.pickupLat != null || d.deliveryLat != null);
@@ -9958,6 +9975,21 @@ function handleHttp(req, res) {
         deliveries.unshift(delivery);
         saveDeliveries();
         broadcastDeliveryOffer(delivery);
+        // Élargissement automatique : si la course n'est pas acceptée dans le
+        // délai, on la re-diffuse à tous les livreurs en ligne (plus de ciblage
+        // ville/zone/rayon). La garde fret lourd reste appliquée.
+        setTimeout(function () {
+          const cur = deliveryForId(delivery.id);
+          if (cur && cur.status === 'available') {
+            const pub = publicDelivery(cur);
+            courierSockets.forEach(function (ws, userId) {
+              const c = courierForUser(userId);
+              if (c && c.status === 'online' && courierMatchesDelivery(c, cur)) {
+                sendDelivery(ws, { type: 'delivery-offer', delivery: pub });
+              }
+            });
+          }
+        }, DELIVERY_WIDEN_AFTER_MS);
         notifyClient(delivery);
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, delivery: vendorDeliveryView(delivery) }));
