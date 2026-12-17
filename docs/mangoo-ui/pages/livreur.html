@@ -912,6 +912,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   function nextAction(status) {
+    if (status === 'dispatched') return { status: 'accepted', label: 'Accepter la course' };
     if (status === 'accepted') return { status: 'picked_up', label: 'J\'ai récupéré le colis' };
     if (status === 'picked_up') return { status: 'en_route', label: 'Je suis en route' };
     if (status === 'en_route') return { status: 'delivered', label: 'Marquer comme livrée' };
@@ -936,6 +937,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   function advanceCourse(id, to) {
+    if (to === 'accepted') { acceptCourse(id); return; }
     if (to === 'picked_up') { openProofModal(id, 'picked_up'); return; }
     if (to === 'delivered') { openProofModal(id, 'delivered'); return; }
     postStatus(id, to, {});
