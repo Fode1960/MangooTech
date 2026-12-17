@@ -206,8 +206,13 @@
     var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
     try {
       fetch('/api/orders/status', { method: 'POST', headers: headers, body: JSON.stringify({ id: String(id).replace(/^#/, ''), status: status }) })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (res) { cb({ ok: true, order: res && res.order }); })
+        .then(function (r) {
+          return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; })
+            .then(function (res) {
+              if (!r.ok) { cb({ ok: false, error: (res && res.error) || ('HTTP ' + r.status) }); return; }
+              cb({ ok: true, order: res && res.order });
+            });
+        })
         .catch(function (err) { cb({ ok: false, error: (err && err.message) || 'Erreur réseau' }); });
     } catch (e) { cb({ ok: false, error: 'Erreur' }); }
   }

@@ -8895,6 +8895,20 @@ function handleHttp(req, res) {
       if (VENDOR_ORDER_STATUSES.indexOf(status) === -1) {
         res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Statut invalide.' })); return;
       }
+      // Garde de règlement : une commande ne peut être confirmée (ou avancée
+      // au-delà de « commandée ») que si un paiement réel existe. Sans
+      // paiement, la commande reste bloquée en « commandée ». L'annulation et
+      // le statut « commandée » restent autorisés sans paiement.
+      const PAYMENT_GATED_STATUSES = ['confirmee', 'en-preparation', 'en-livraison', 'livree'];
+      if (PAYMENT_GATED_STATUSES.indexOf(status) !== -1) {
+        const fin = String(order.status || '').toLowerCase();
+        const paid = fin === 'payee' || fin === 'sequestre' || !!order.paidAt || !!order.transactionId;
+        if (!paid) {
+          res.writeHead(409, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Paiement requis : cette commande n\'a pas encore été réglée (Mobile Money). Confirmez d\'abord le paiement avant de passer à « Confirmée ».', code: 'payment-required' }));
+          return;
+        }
+      }
       order.vendorStatus = status;
       order.updatedAt = nowIso();
       if (status === 'annulee' && !order.cancelledAt) order.cancelledAt = nowIso();

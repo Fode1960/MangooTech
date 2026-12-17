@@ -1157,7 +1157,17 @@ html.dark {
           renderTimeline(next);
           updateFooter();
           bumpKpi(st, next);
-          persistOrderStatus(currentOrderId, next);
+          persistOrderStatus(currentOrderId, next, function (err) {
+            if (!err) return;
+            // Refus serveur (ex. : commande non payée) : on annule l'avance
+            // optimiste et on réaffiche le statut réel.
+            orderData[currentOrderId].status = st;
+            updateOrderRow(currentOrderId);
+            renderTimeline(st);
+            updateFooter();
+            bumpKpi(next, st);
+            showToast(err);
+          });
         });
       }
       if (btnCancel) {
@@ -1175,10 +1185,18 @@ html.dark {
       }
 
       // Persiste le statut côté serveur (source de vérité) pour que le client
-      // voie la même commande mise à jour. Silencieux en cas d'échec.
-      function persistOrderStatus(id, status) {
+      // voie la même commande mise à jour. En cas de refus serveur (ex. :
+      // commande non payée), on le signale via `onDone(err)` afin d'annuler
+      // l'avance optimiste côté interface.
+      function persistOrderStatus(id, status, onDone) {
+        onDone = typeof onDone === 'function' ? onDone : function () {};
         if (window.MangooVendor && typeof window.MangooVendor.updateOrderStatus === 'function') {
-          window.MangooVendor.updateOrderStatus(id, status);
+          window.MangooVendor.updateOrderStatus(id, status, function (res) {
+            if (res && res.ok) { onDone(null); }
+            else { onDone((res && res.error) || 'Mise à jour impossible.'); }
+          });
+        } else {
+          onDone('Mise à jour indisponible.');
         }
       }
 
