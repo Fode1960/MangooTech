@@ -294,8 +294,10 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     pendingOrderId = o.id;
     $('f-pickup').value = (me && (me.address || me.enseigne || me.name)) || '';
     $('f-pickup-city').value = (me && me.city) || '';
+    $('f-pickup-zone').value = (me && (me.zone || me.city)) || '';
     $('f-delivery').value = o.address || '';
     $('f-delivery-city').value = o.clientCity || '';
+    $('f-delivery-zone').value = o.addressNotes || o.clientCity || '';
     $('f-client').value = o.clientName || '';
     $('f-phone').value = o.clientPhone || '';
     $('f-items').value = o.service || '';

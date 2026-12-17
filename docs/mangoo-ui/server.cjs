@@ -1960,6 +1960,7 @@ function publicUser(u) {
     enseigne: u.enseigne, email: u.email, phone: u.phone,
     logo: u.logo, category: u.category, city: u.city,
     address: u.address || u.adresse || '',
+    zone: u.zone || '',
     rating: rating, verified: verified, plan: plan,
     twoFactorEnabled: !!u.twoFactorEnabled,
     createdAt: u.createdAt
