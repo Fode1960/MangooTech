@@ -696,19 +696,28 @@ html.dark {
           var err = modal.querySelector('#wd-error');
           if (!v || isNaN(v)) { err.textContent = 'Veuillez saisir un montant valide.'; return; }
           if (v < 1000) { err.textContent = 'Le retrait minimum est de 1 000 FCFA.'; return; }
-          var bal = currentBalance();
-          if (v > bal) { err.textContent = 'Montant supérieur au solde disponible.'; return; }
-          window.__mgtBalance = bal - v;
-          // Persiste le retrait dans le portefeuille vendeur local pour que le
-          // solde reste cohérent après rechargement de la page.
-          if (window.MangooVendor && typeof window.MangooVendor.debitVendor === 'function') {
-            window.MangooVendor.debitVendor(currentVendorId(), v, 'Retrait demandé');
+          if (v > currentBalance()) { err.textContent = 'Montant supérieur au solde disponible.'; return; }
+          var confirmBtn = modal.querySelector('#wd-confirm');
+          confirmBtn.disabled = true;
+          var headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
+          if (window.MangooPayment && typeof window.MangooPayment.authHeaders === 'function') {
+            headers = window.MangooPayment.authHeaders();
+            headers['Content-Type'] = 'application/json';
           }
-          var balEl = document.getElementById('balance-amount');
-          if (balEl) balEl.textContent = fmt(bal - v);
-          prependTx(v);
-          close();
-          toast('Demande de retrait de ' + fmt(v) + ' FCFA envoyée.');
+          fetch('/api/vendor/withdraw', { method: 'POST', headers: headers, body: JSON.stringify({ amount: v, operator: 'wave' }) })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.ok) {
+                window.__mgtBalance = Math.round(Number(d.available) || 0);
+                close();
+                toast('Retrait de ' + fmt(v) + ' FCFA enregistré.');
+                loadWallet();
+              } else {
+                err.textContent = (d && d.error) || 'Retrait refusé.';
+                confirmBtn.disabled = false;
+              }
+            })
+            .catch(function () { err.textContent = 'Erreur réseau. Réessayez.'; confirmBtn.disabled = false; });
         };
         setTimeout(function () { input.focus(); }, 50);
       }
@@ -1304,15 +1313,20 @@ html.dark {
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (res && res.ok) {
-          // Conformité BCEAO : aucun solde monétaire n'est stocké. « Gains à
-          // encaisser » = net dérivé du journal de transactions (commissions
-          // dues moins versements), source de vérité serveur.
-          var net = Math.round(Number(res.net) || 0);
-          window.__mgtBalance = net;
-          setBalance(net);
+          // Conformité BCEAO : aucun solde monétaire n'est stocké. Le « net »
+          // est dérivé du journal ; il se décompose en « disponible » (commandes
+          // livrées, retirable) et « en attente » (séquestre, commandes non
+          // livrées). Source de vérité serveur, rien n'est figé.
+          var available = Math.round(Number(res.available != null ? res.available : res.net) || 0);
+          var pending = Math.round(Number(res.pending) || 0);
+          var withdrawn = Math.round(Number(res.withdrawn) || 0);
+          window.__mgtBalance = available;
+          setBalance(available);
           renderTransactions(res.transactions);
           chartTxns = res.transactions || [];
           applyFinanceKpis(chartTxns);
+          setKpiValue('pending-total', pending);
+          setKpiValue('payouts-total', withdrawn);
           renderRevenueChart(chartTxns, chartMode);
         }
       })

@@ -4276,6 +4276,35 @@ function ledgerNet(userId) {
   return net;
 }
 
+// Séquestre BCEAO / UEMOA : le gain net d'un règlement « boutique » n'est
+// retirable qu'une fois la commande marquée « livrée ». Avant livraison, le
+// montant reste « en attente » (séquestre). Le tout est dérivé à la volée du
+// journal + du statut réel de la commande : rien n'est figé.
+//   available = gains des commandes livrées + autres crédits − retraits
+//   pending   = gains des commandes non encore livrées (séquestre)
+//   withdrawn = total des retraits (débits)
+//   net       = available + pending (égal à ledgerNet)
+function ledgerBreakdown(userId) {
+  const id = canonicalRoutingId(userId);
+  let available = 0, pending = 0, withdrawn = 0;
+  for (let i = 0; i < transactions.length; i++) {
+    const t = transactions[i];
+    if (canonicalRoutingId(t.userId) !== id) continue;
+    const a = Math.round(Number(t.amount) || 0);
+    if (t.kind === 'boutique-order-settlement') {
+      const o = boutiqueOrderForId(String((t.meta && t.meta.orderId) || t.reference || ''));
+      if (o && String(o.status || '').toLowerCase() === 'livree') available += a;
+      else pending += a;
+    } else if (LEDGER_CREDIT_KINDS.indexOf(t.kind) >= 0) {
+      available += a;
+    } else if (LEDGER_DEBIT_KINDS.indexOf(t.kind) >= 0) {
+      available -= a;
+      withdrawn += a;
+    }
+  }
+  return { available: available, pending: pending, withdrawn: withdrawn, net: available + pending };
+}
+
 function initiateMobilePayment(opts) {
   const op = operatorById(opts.operator);
   if (!op) return { ok: false, error: 'Opérateur inconnu : ' + opts.operator };
@@ -9203,8 +9232,48 @@ function handleHttp(req, res) {
     const w = walletFor(user.id);
     const key = routingIdForUser(user) || user.id;
     const mine = transactions.filter(function (t) { return canonicalRoutingId(t.userId) === key; }).slice(0, 50);
+    const breakdown = ledgerBreakdown(key);
     res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, wallet: w, net: ledgerNet(key), transactions: mine, devise: DEVISE }));
+    res.end(JSON.stringify({ ok: true, wallet: w, net: breakdown.net, available: breakdown.available, pending: breakdown.pending, withdrawn: breakdown.withdrawn, transactions: mine, devise: DEVISE }));
+    return;
+  }
+
+  // Retrait vendeur réel : écrit une transaction « vendor-withdrawal » (débit)
+  // au journal BCEAO. On ne peut retirer que le solde « disponible » (commandes
+  // livrées) ; les fonds des commandes non livrées restent en séquestre.
+  if (urlPath === '/api/vendor/withdraw') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const user = userFromReq(req);
+      if (!user || !isSeller(user)) { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte vendeur requis.' })); return; }
+      const amount = Math.round(Number(body.amount) || 0);
+      if (amount <= 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Montant invalide.' })); return; }
+      const operator = String(body.operator || '').trim() || 'wave';
+      if (!operatorById(operator)) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur invalide.' })); return; }
+      const phone = String(body.phone || user.phone || '').trim();
+      const vendorKey = routingIdForUser(user);
+      const b = ledgerBreakdown(vendorKey);
+      if (b.available < amount) {
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'Solde disponible insuffisant. ' + Math.round(b.pending) + ' FCFA sont encore en séquestre (commandes non livrées).', available: b.available, pending: b.pending }));
+        return;
+      }
+      const w = walletFor(user.id);
+      w.balance = Math.round((Number(w.balance) || 0) - amount);
+      w.updatedAt = nowIso();
+      const txn = recordTransaction({
+        userId: vendorKey, userType: user.role, kind: 'vendor-withdrawal',
+        amount: amount, feeAmount: 0, status: 'completed', mode: 'demo',
+        operator: operator, operatorLabel: (operatorById(operator) || {}).label || operator,
+        phone: phone, description: 'Retrait gains vendeur', paidAt: nowIso()
+      });
+      saveWallets();
+      const after = ledgerBreakdown(vendorKey);
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, available: after.available, pending: after.pending, withdrawn: after.withdrawn, transaction: txn }));
+    });
     return;
   }
 

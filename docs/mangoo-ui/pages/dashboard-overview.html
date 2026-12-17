@@ -770,17 +770,17 @@ html.dark {
       swapKpiIcon('kpi-clients', 'package');
       swapKpiIcon('kpi-messages', 'truck');
 
-      // Solde disponible : source de vérité = GET /api/wallet (`net` dérivé du
-      // journal BCEAO/UEMOA). Le portefeuille localStorage ne doit plus servir
-      // de référence, sinon le solde reste figé (ex. 25 500 au lieu du vrai net).
+      // Solde disponible : source de vérité = GET /api/wallet. Le « disponible »
+      // = net moins séquestre (commandes non livrées). Le portefeuille
+      // localStorage ne doit plus servir de référence, sinon le solde reste figé.
       (function loadWalletBalance() {
         var h = { 'Accept': 'application/json' };
         try { var t = localStorage.getItem('mgt_token'); if (t) h['Authorization'] = 'Bearer ' + t; } catch (e) {}
         fetch('/api/wallet', { headers: h, cache: 'no-store' })
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (d) {
-            var net = Math.round(Number(d && d.net) || 0);
-            setKpi('kpi-revenue', 'Solde disponible', fmtFCFA(net) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
+            var available = Math.round(Number(d && d.available != null ? d.available : d.net) || 0);
+            setKpi('kpi-revenue', 'Solde disponible', fmtFCFA(available) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
           })
           .catch(function () { /* conserve le placeholder en cas d'erreur réseau */ });
       })();
