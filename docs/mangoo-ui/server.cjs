@@ -6183,6 +6183,20 @@ function handleHttp(req, res) {
       const target = boutiqueOrders.find(function (o) { return o && (o.id === id || o.orderId === id || o.orderNo === id) && canonicalRoutingId(o.vendorId) === vendorId; });
       if (!target) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande introuvable.' })); return; }
       const status = String(body.status || '');
+      // Garde de règlement : une commande ne peut être confirmée (ou avancée
+      // au-delà de « commandée ») que si un paiement réel existe. Sans
+      // paiement, la commande reste bloquée en « commandée ». L'annulation et
+      // le statut « commandée » restent autorisés sans paiement.
+      const PAYMENT_GATED_STATUSES = ['confirmee', 'en-preparation', 'en-livraison', 'livree'];
+      if (PAYMENT_GATED_STATUSES.indexOf(status) !== -1) {
+        const s = String(target.status || '').toLowerCase();
+        const paid = s === 'payee' || s === 'sequestre' || !!target.paidAt || !!target.transactionId || !!target.operator;
+        if (!paid) {
+          res.writeHead(409, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Paiement requis : cette commande n\'a pas encore été réglée (Mobile Money). Confirmez d\'abord le paiement avant de passer à « Confirmée ».', code: 'payment-required' }));
+          return;
+        }
+      }
       if (status) { target.status = status; target.updatedAt = nowIso(); saveBoutiqueOrders(); }
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
