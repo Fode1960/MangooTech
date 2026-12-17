@@ -303,6 +303,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     $('f-client').value = o.clientName || '';
     $('f-phone').value = o.clientPhone || '';
     $('f-items').value = o.service || '';
+    $('f-package').value = '1';
     $('f-amount').value = o.total || 0;
     $('f-notes').value = 'Commande #' + (o.orderNo || o.id);
     showCreate();
