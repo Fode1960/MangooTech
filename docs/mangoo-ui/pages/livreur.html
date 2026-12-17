@@ -889,7 +889,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
       codesHtml +
       (timeline.length ? '<div class="mb-4 space-y-1.5">' + timeline.map(function (t) { return '<div class="flex items-center gap-2 caption"><span class="w-1.5 h-1.5 rounded-full" style="background-color:' + STATUS_COLORS[t.status] + ';"></span><span style="color: rgb(var(--mgt-muted-foreground));">' + esc(STATUS_LABELS[t.status]) + ' — ' + esc(dateFR(t.at)) + '</span></div>'; }).join('') + '</div>' : '') +
       '<div class="flex flex-col sm:flex-row gap-2.5">' +
-        (next ? '<button data-advance="' + esc(d.id) + '" data-to="' + esc(next.status) + '" class="flex-1 h-12 rounded-lg text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-primary)); color: rgb(var(--mgt-primary-foreground));">' + esc(next.label) + '</button>' : '') +
+        (next ? '<button data-advance="' + esc(d.id) + '" data-to="' + esc(next.status) + '" class="px-6 h-12 rounded-lg text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-primary)); color: rgb(var(--mgt-primary-foreground));">' + esc(next.label) + '</button>' : '') +
         '<button data-cancel="' + esc(d.id) + '" class="h-12 px-4 rounded-lg text-sm font-semibold transition-colors" style="background-color: rgb(var(--mgt-error)/.1); color: rgb(var(--mgt-error));">Annuler</button>' +
       '</div>' +
     '</div>';
