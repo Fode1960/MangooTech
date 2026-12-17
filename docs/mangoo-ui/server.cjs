@@ -10416,11 +10416,20 @@ function handleHttp(req, res) {
       }
     }
 
-    // Livraisons fictives (Dakar) : supprimées.
+    // Livraisons : on ne conserve que celles rattachées à un vrai compte
+    // vendeur/prestataire (courses réellement créées via /api/delivery/orders).
+    // Les livraisons fictives (seed Dakar, sans vendeur réel) sont supprimées,
+    // mais jamais les courses d'un vendeur authentifié.
     if (Array.isArray(deliveries) && deliveries.length) {
-      deliveries = [];
-      saveDeliveries();
-      changes.deliveries = 0;
+      const kept = deliveries.filter(function (d) {
+        const u = d && userByRoutingId(d.vendorId);
+        return !!u && (u.role === 'vendeur' || u.role === 'prestataire' || u.role === 'admin');
+      });
+      if (kept.length !== deliveries.length) {
+        deliveries = kept;
+        saveDeliveries();
+        changes.deliveries = kept.length;
+      }
     }
 
     // Négociations fictives : supprimées.
