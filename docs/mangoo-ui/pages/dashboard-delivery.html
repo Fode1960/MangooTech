@@ -88,7 +88,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
         <h2 class="h3" style="color: rgb(var(--mgt-foreground));">Commandes à livrer</h2>
         <span class="caption" style="color: rgb(var(--mgt-muted-foreground));" id="orders-to-ship-count">0 commande(s)</span>
       </div>
-      <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Commande</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="orders-to-ship-body"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Commande</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="orders-to-ship-body"></tbody></table></div>
     </section>
 
     <!-- Créer une livraison -->
@@ -128,13 +128,13 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     <!-- En cours -->
     <section class="rounded-xl border overflow-hidden" style="background-color: rgb(var(--mgt-card)); border-color: rgb(var(--mgt-border));">
       <div class="flex items-center justify-between p-5 pb-4"><h2 class="h3" style="color: rgb(var(--mgt-foreground));">Livraisons en cours</h2><span class="caption" style="color: rgb(var(--mgt-muted-foreground));" id="active-count">0 active(s)</span></div>
-      <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Réf</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Livreur</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="active-body"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-sm min-w-[760px]"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Réf</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Livreur</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="active-body"></tbody></table></div>
     </section>
 
     <!-- Historique -->
     <section class="rounded-xl border overflow-hidden" style="background-color: rgb(var(--mgt-card)); border-color: rgb(var(--mgt-border));">
       <div class="flex items-center justify-between p-5 pb-4"><h2 class="h3" style="color: rgb(var(--mgt-foreground));">Historique</h2><span class="caption" style="color: rgb(var(--mgt-muted-foreground));">Livrées &amp; annulées</span></div>
-      <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Réf</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Livreur</th><th class="px-5 py-3">Date</th><th class="px-5 py-3 text-right">Montant</th></tr></thead><tbody id="history-body"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Réf</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3">Livreur</th><th class="px-5 py-3">Date</th><th class="px-5 py-3 text-right">Montant</th></tr></thead><tbody id="history-body"></tbody></table></div>
     </section>
   </main>
 </div>
