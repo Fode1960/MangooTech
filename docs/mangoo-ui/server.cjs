@@ -4024,7 +4024,7 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 // Délai (ms) après lequel une course toujours « en attente de livreur » est
 // élargie à tous les livreurs en ligne (élargissement automatique).
-const DELIVERY_WIDEN_AFTER_MS = 1 * 60 * 1000; // 1 minute (test) — remettre 8*60*1000 après validation
+const DELIVERY_WIDEN_AFTER_MS = 8 * 60 * 1000; // 8 minutes
 
 // Une course en attente est « élargie » dès qu'elle dépasse le délai sans
 // avoir été acceptée. Elle devient alors visible par tous les livreurs en
