@@ -164,7 +164,9 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   var STATUS_COLORS = { available: 'rgb(var(--mgt-warning))', dispatched: 'rgb(var(--mgt-info))', accepted: 'rgb(var(--mgt-primary))', picked_up: 'rgb(var(--mgt-info))', en_route: 'rgb(var(--mgt-accent))', delivered: 'rgb(var(--mgt-success))', cancelled: 'rgb(var(--mgt-muted-foreground))' };
   var VEHICLE_LABELS = { moto: 'Moto', velo: 'Vélo', voiture: 'Voiture', van: 'Fourgon', camion: 'Camion', semi: 'Semi-remorque' };
   var CATALOG = {};          // catalogue de fret depuis /api/delivery/catalog
-  var FREIGHT_ORDER = ['nourriture', 'produits', 'materiaux', 'agricole', 'vrac'];
+  // « produits » (Colis & produits) en premier : c'est le fret général pour une
+  // boutique (parfum, colis, articles…), aligné sur le défaut serveur.
+  var FREIGHT_ORDER = ['produits', 'nourriture', 'materiaux', 'agricole', 'vrac'];
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
