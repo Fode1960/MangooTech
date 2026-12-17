@@ -558,11 +558,10 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     $('profile-phone').textContent = me.phone || '—';
     $('profile-vehicle').textContent = VEHICLE_LABELS[me.vehicle] || me.vehicle || '—';
 
-    var delivered = Object.keys(myDeliveries).map(function (k) { return myDeliveries[k]; })
-      .filter(function (d) { return d.courierId === me.id && d.status === 'delivered'; });
-    var totalEarned = delivered.reduce(function (s, d) { return s + (Number(d.amount) || 0); }, 0);
     $('profile-completed').textContent = num(me.completedDeliveries || 0);
-    $('profile-earnings').textContent = money(totalEarned);
+    // Gains totaux = rémunération réelle du livreur (champ `earnings` du profil
+    // courier), et non la somme des montants de course payés par les clients.
+    $('profile-earnings').textContent = money(me.earnings || 0);
   }
 
   // ===== Photo / logo du profil =====
