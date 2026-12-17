@@ -3853,6 +3853,19 @@ function courierFeeForVehicle(v) {
   const key = String(v || '').toLowerCase();
   return COURIER_FEE_BY_VEHICLE[key] != null ? COURIER_FEE_BY_VEHICLE[key] : 0;
 }
+// Total déjà retiré par un livreur (retraits « complétés » uniquement).
+function courierWithdrawn(userId) {
+  const id = String(userId || '');
+  return transactions.filter(function (t) {
+    return t && String(t.userId) === id && t.kind === 'courier-withdrawal' && t.status === 'completed';
+  }).reduce(function (s, t) { return s + (Number(t.amount) || 0); }, 0);
+}
+// Solde retirable d'un livreur = gains − retraits, jamais négatif. Garantit
+// qu'un livreur ne puisse pas retirer plus qu'il n'a gagné.
+function courierAvailable(c) {
+  if (!c) return 0;
+  return Math.max(0, Math.round((Number(c.earnings) || 0) - courierWithdrawn(c.userId)));
+}
 function catalogEntry(type) { return FREIGHT_CATALOG[type] || null; }
 
 // Résumé « fret » exposé avec chaque course (label, véhicule requis, pesée…).
@@ -9799,7 +9812,6 @@ function handleHttp(req, res) {
     if (!user || user.role !== 'livreur') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Profil livreur requis.' })); return; }
     const c = ensureCourierForUser(user);
     if (!c) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Profil livreur introuvable.' })); return; }
-    const w = walletFor(user.id);
     const history = transactions.filter(function (t) {
       return t.userId === user.id && (t.kind === 'delivery-earning' || t.kind === 'courier-withdrawal');
     }).slice(0, 100).map(function (t) {
@@ -9815,7 +9827,7 @@ function handleHttp(req, res) {
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify({
       ok: true,
-      balance: Math.round(Number(w.balance) || 0),
+      balance: courierAvailable(c),
       earnings: Math.round(Number(c.earnings) || 0),
       withdrawn: Math.round(withdrawn),
       devise: DEVISE,
@@ -9840,8 +9852,9 @@ function handleHttp(req, res) {
       if (!operatorById(operator)) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur invalide.' })); return; }
       const phone = String(body.phone || user.phone || '').trim();
       const w = walletFor(user.id);
-      if ((Number(w.balance) || 0) < amount) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Solde disponible insuffisant.' })); return; }
-      w.balance = Math.round((Number(w.balance) || 0) - amount);
+      const available = courierAvailable(c);
+      if (available < amount) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Solde disponible insuffisant.' })); return; }
+      w.balance = available - amount;
       w.updatedAt = nowIso();
       const txn = recordTransaction({
         userId: user.id, userType: 'livreur', kind: 'courier-withdrawal',
@@ -10494,6 +10507,35 @@ function handleHttp(req, res) {
       }
     }
 
+    // Retraits de livreurs : un livreur ne doit jamais avoir retiré plus qu'il
+    // n'a gagné. Si des retraits « complétés » dépassent les gains (données de
+    // seed/démo), on annule les plus récents jusqu'à revenir à l'équilibre.
+    if (Array.isArray(couriers) && transactions.length) {
+      let txTouched = false;
+      couriers.forEach(function (c) {
+        if (!c || !c.userId) return;
+        const u = users.find(function (x) { return x && String(x.id) === String(c.userId); });
+        if (!u || u.role !== 'livreur') return;
+        const earnings = Math.round(Number(c.earnings) || 0);
+        const wd = transactions.filter(function (t) {
+          return t && String(t.userId) === String(c.userId) && t.kind === 'courier-withdrawal' && t.status === 'completed';
+        }).sort(function (a, b) {
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+        let withdrawn = wd.reduce(function (s, t) { return s + (Number(t.amount) || 0); }, 0);
+        for (let i = 0; i < wd.length && withdrawn > earnings; i++) {
+          const t = wd[i];
+          transactions = transactions.filter(function (x) { return x !== t; });
+          withdrawn -= Number(t.amount) || 0;
+          txTouched = true;
+        }
+      });
+      if (txTouched) {
+        saveTransactions();
+        changes.transactions = 'retraits excédentaires annulés';
+      }
+    }
+
     // Portefeuilles : on ne remet à zéro que les soldes des portefeuilles
     // orphelins (non rattachés à un vrai compte) — ce sont les données
     // fictives. Les soldes des vrais comptes sont conservés. Pour les
@@ -10515,10 +10557,7 @@ function handleHttp(req, res) {
         }
         if (u.role === 'livreur') {
           const c = couriers.find(function (x) { return x && String(x.userId) === String(w.userId); });
-          const withdrawn = transactions.filter(function (t) {
-            return t && String(t.userId) === String(w.userId) && t.kind === 'courier-withdrawal' && t.status === 'completed';
-          }).reduce(function (s, t) { return s + (Number(t.amount) || 0); }, 0);
-          const balance = Math.max(0, Math.round((Number(c && c.earnings) || 0) - withdrawn));
+          const balance = courierAvailable(c);
           if ((Number(w.balance) || 0) !== balance) {
             w.balance = balance;
             w.pending = 0;
