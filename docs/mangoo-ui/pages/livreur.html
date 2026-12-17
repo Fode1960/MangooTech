@@ -580,12 +580,6 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   // ===== Finances livreur (solde / gains / retrait) =====
-  function moneyShort(n) {
-    n = Number(n) || 0;
-    if (n >= 1000000) return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + ' M FCFA';
-    if (n >= 1000) return Math.round(n / 1000).toString() + ' k FCFA';
-    return n + ' FCFA';
-  }
   function loadFinances() {
     return apiGet('/api/delivery/courier/finances').then(function (res) {
       if (res.ok && res.data.ok) { myFinances = res.data; renderFinances(); }
@@ -593,7 +587,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
   function renderFinances() {
     var f = myFinances || { balance: 0, earnings: 0, withdrawn: 0, transactions: [] };
-    $('stat-balance').textContent = moneyShort(f.balance);
+    $('stat-balance').textContent = money(f.balance);
     $('fin-balance').textContent = money(f.balance);
     $('fin-earnings').textContent = money(f.earnings);
     $('fin-withdrawn').textContent = money(f.withdrawn);
