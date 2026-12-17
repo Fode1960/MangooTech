@@ -427,6 +427,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     if (!pickup || !deliveryAddr) { msgEl.textContent = 'Adresse de ramassage et de livraison requises.'; msgEl.style.color = 'rgb(var(--mgt-error))'; msgEl.classList.remove('hidden'); return; }
     var itemsRaw = $('f-items').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     var payload = {
+      orderId: pendingOrderId || null,
       pickupAddress: pickup,
       pickupCity: $('f-pickup-city').value.trim(),
       pickupZone: $('f-pickup-zone').value.trim(),

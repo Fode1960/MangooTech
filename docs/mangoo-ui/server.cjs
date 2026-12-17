@@ -3965,6 +3965,7 @@ function publicDelivery(d) {
   return {
     id: d.id, ref: d.ref,
     vendorId: d.vendorId, vendorName: d.vendorName,
+    orderId: d.orderId || null,
     pickupAddress: d.pickupAddress, pickupCity: d.pickupCity || '',
     pickupZone: d.pickupZone || '', pickupLat: d.pickupLat != null ? d.pickupLat : null, pickupLng: d.pickupLng != null ? d.pickupLng : null,
     deliveryAddress: d.deliveryAddress, deliveryCity: d.deliveryCity || '',
@@ -9895,6 +9896,7 @@ function handleHttp(req, res) {
           ref: nextDeliveryRef(),
           vendorId: user.vendorId || user.id,
           vendorName: user.enseigne || user.name,
+          orderId: String(body.orderId || body.sourceOrderId || body.boutiqueOrderId || '').trim() || null,
           pickupAddress: pickupAddress, pickupCity: String(body.pickupCity || '').trim(),
           pickupZone: String(body.pickupZone || '').trim(),
           pickupLat: toNum(body.pickupLat), pickupLng: toNum(body.pickupLng),
@@ -10081,6 +10083,17 @@ function handleHttp(req, res) {
               }
               saveCouriers();
             }
+          }
+        }
+        // Pont commande boutique → livraison : quand le livreur marque la course
+        // « livrée », la commande d'origine passe automatiquement en « livrée »,
+        // ce qui libère le séquestre vendeur (ledgerBreakdown).
+        if (next === 'delivered' && delivery.orderId) {
+          const order = boutiqueOrderForId(delivery.orderId);
+          if (order && String(order.status || '').toLowerCase() !== 'livree' && String(order.status || '').toLowerCase() !== 'annulee') {
+            order.status = 'livree';
+            order.updatedAt = nowIso();
+            saveBoutiqueOrders();
           }
         }
         saveDeliveries();
