@@ -10494,19 +10494,41 @@ function handleHttp(req, res) {
       }
     }
 
-    // Portefeuilles : soldes remis à zéro (crédités par les données fictives).
+    // Portefeuilles : on ne remet à zéro que les soldes des portefeuilles
+    // orphelins (non rattachés à un vrai compte) — ce sont les données
+    // fictives. Les soldes des vrais comptes sont conservés. Pour les
+    // livreurs réels, on reconstruit le solde disponible depuis leurs gains
+    // (courses livrées) moins les retraits déjà effectués : cela répare les
+    // soldes précédemment écrasés à chaque démarrage.
     if (Array.isArray(wallets)) {
       let touched = false;
       wallets.forEach(function (w) {
-        if (w && (Number(w.balance) > 0 || Number(w.pending) > 0)) {
-          w.balance = 0;
-          w.pending = 0;
-          touched = true;
+        if (!w) return;
+        const u = users.find(function (x) { return x && String(x.id) === String(w.userId); });
+        if (!u) {
+          if (Number(w.balance) > 0 || Number(w.pending) > 0) {
+            w.balance = 0;
+            w.pending = 0;
+            touched = true;
+          }
+          return;
+        }
+        if (u.role === 'livreur') {
+          const c = couriers.find(function (x) { return x && String(x.userId) === String(w.userId); });
+          const withdrawn = transactions.filter(function (t) {
+            return t && String(t.userId) === String(w.userId) && t.kind === 'courier-withdrawal' && t.status === 'completed';
+          }).reduce(function (s, t) { return s + (Number(t.amount) || 0); }, 0);
+          const balance = Math.max(0, Math.round((Number(c && c.earnings) || 0) - withdrawn));
+          if ((Number(w.balance) || 0) !== balance) {
+            w.balance = balance;
+            w.pending = 0;
+            touched = true;
+          }
         }
       });
       if (touched) {
         saveWallets();
-        changes.wallets = 'remis à zéro';
+        changes.wallets = 'soldes réels conservés / reconstruits';
       }
     }
 
