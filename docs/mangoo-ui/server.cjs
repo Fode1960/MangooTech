@@ -4264,6 +4264,90 @@ function cancelDelivery(delivery, actor, reason) {
   return { ok: true };
 }
 
+// Recherche la course déjà créée pour une commande boutique (pont commande → livraison).
+function deliveryForOrder(orderId) {
+  const id = String(orderId || '');
+  if (!id) return null;
+  return deliveries.find(function (d) { return d && String(d.orderId) === id; }) || null;
+}
+
+// Planifie les deux automatismes d'une course « en attente » : élargissement à
+// tous les livreurs en ligne après DELIVERY_WIDEN_AFTER_MS, puis annulation
+// automatique après DELIVERY_CANCEL_AFTER_MS si personne ne l'a acceptée.
+function scheduleDeliveryLifecycle(delivery) {
+  if (!delivery) return;
+  setTimeout(function () {
+    const cur = deliveryForId(delivery.id);
+    if (cur && cur.status === 'available') {
+      const pub = publicDelivery(cur);
+      courierSockets.forEach(function (ws, userId) {
+        const c = courierForUser(userId);
+        if (c && c.status === 'online' && courierMatchesDelivery(c, cur)) {
+          sendDelivery(ws, { type: 'delivery-offer', delivery: pub });
+        }
+      });
+    }
+  }, DELIVERY_WIDEN_AFTER_MS);
+  setTimeout(function () {
+    const cur = deliveryForId(delivery.id);
+    if (cur && cur.status === 'available') {
+      cancelDelivery(cur, 'system', 'Aucun livreur n\'a accepté la course dans le délai imparti.');
+    }
+  }, DELIVERY_CANCEL_AFTER_MS);
+}
+
+// Crée automatiquement la course liée à une commande boutique « livraison » réglée.
+// C'est ce pont qui fait apparaître la commande dans le module Livraison : sans
+// lui, une commande payée en livraison restait invisible (aucune course créée).
+// Idempotent : ne crée jamais deux courses pour la même commande.
+function createDeliveryForOrder(order) {
+  if (!order || !order.id) return null;
+  const existing = deliveryForOrder(order.id);
+  if (existing) return existing;
+
+  const cfg = vendorConfigFor(canonicalRoutingId(order.vendorId)) || {};
+  const prof = cfg.profile || {};
+  const vendorUser = userByRoutingId(order.vendorId);
+  const freight = catalogEntry('produits') || {};
+
+  const delivery = {
+    id: 'dlv-' + crypto.randomBytes(6).toString('hex'),
+    ref: nextDeliveryRef(),
+    vendorId: canonicalRoutingId(order.vendorId),
+    vendorName: String(order.vendorName || (vendorUser && (vendorUser.enseigne || vendorUser.name)) || 'Boutique').trim(),
+    orderId: order.id,
+    pickupAddress: String(prof.address || '').trim() || String(prof.city || 'Boutique'),
+    pickupCity: String(prof.city || '').trim(),
+    pickupLat: toNum(prof.lat), pickupLng: toNum(prof.lng),
+    deliveryAddress: String(order.address || '').trim() || String(order.clientCity || ''),
+    deliveryCity: String(order.clientCity || '').trim(),
+    deliveryLat: toNum(order.lat), deliveryLng: toNum(order.lng),
+    radiusKm: 15,
+    clientName: String(order.clientName || '').trim() || 'Client',
+    clientPhone: String(order.clientPhone || '').trim(),
+    items: (Array.isArray(order.items) ? order.items : []).map(function (it) {
+      return { name: String((it && it.name) || 'Article').trim(), qty: Math.max(1, Math.round(Number((it && it.qty) || 1))) };
+    }),
+    amount: Math.round(Number(order.deliveryFee) || 0),
+    deliveryType: 'produits',
+    vehicle: String(freight.vehicle || 'moto').trim(),
+    notes: '',
+    status: 'available',
+    courierId: null, courierName: null,
+    pickupCode: proofCode(),
+    deliveryCode: proofCode(),
+    proof: null,
+    createdAt: nowIso(), updatedAt: nowIso(),
+    timeline: [{ status: 'available', at: nowIso() }]
+  };
+  deliveries.unshift(delivery);
+  saveDeliveries();
+  broadcastDeliveryOffer(delivery);
+  scheduleDeliveryLifecycle(delivery);
+  notifyClient(delivery);
+  return delivery;
+}
+
 function operatorById(id) { return MOBILE_MONEY_OPERATORS[id] || null; }
 
 function operatorConfigured(id) {
@@ -4649,6 +4733,12 @@ function settleTransaction(txn) {
       order.commissionAmount = commission;
       order.settlementAmount = net;
       saveBoutiqueOrders();
+      // Pont commande → livraison : une commande « livraison » réglée déclenche
+      // automatiquement la création de la course liée. Sans cela, la commande
+      // restait invisible dans le module Livraison (aucune course créée).
+      if (String(order.fulfillment || '').toLowerCase() === 'livraison') {
+        createDeliveryForOrder(order);
+      }
       // Notifie le prestataire via le module « Notifications » (cloche + page).
       addNotification(
         String(order.vendorId || ''),
@@ -6320,6 +6410,17 @@ function handleHttp(req, res) {
         if (!paid) {
           res.writeHead(409, JSON_HEADERS);
           res.end(JSON.stringify({ ok: false, error: 'Paiement requis : cette commande n\'a pas encore été réglée (Mobile Money). Confirmez d\'abord le paiement avant de passer à « Confirmée ».', code: 'payment-required' }));
+          return;
+        }
+      }
+      // Une commande « livraison » ne se marque pas « livrée » à la main : c'est
+      // la course liée qui pilote ce statut. On renvoie vers le module Livraison
+      // pour éviter un « livrée » sans aucune course (source de vérité unique).
+      if (status === 'livree' && String(target.fulfillment || '').toLowerCase() === 'livraison') {
+        const linked = deliveryForOrder(target.id);
+        if (!linked || linked.status !== 'delivered') {
+          res.writeHead(409, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: false, error: 'Cette commande est une livraison : livrez d\'abord la course depuis le module Livraison.', code: 'use-delivery-flow' }));
           return;
         }
       }
@@ -10047,6 +10148,17 @@ function handleHttp(req, res) {
             }
           }
         }
+        // Garde anti-doublon : une commande « livraison » réglée crée déjà sa
+        // course automatiquement (createDeliveryForOrder). On ne recrée pas une
+        // seconde course pour la même commande, sauf si la première est annulée.
+        if (linkedOrderId) {
+          const existing = deliveryForOrder(linkedOrderId);
+          if (existing && existing.status !== 'cancelled') {
+            res.writeHead(409, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Une course est déjà liée à cette commande (créée automatiquement au paiement).', code: 'delivery-exists' }));
+            return;
+          }
+        }
 
         const delivery = {
           id: 'dlv-' + crypto.randomBytes(6).toString('hex'),
@@ -10083,30 +10195,9 @@ function handleHttp(req, res) {
         deliveries.unshift(delivery);
         saveDeliveries();
         broadcastDeliveryOffer(delivery);
-        // Élargissement automatique : si la course n'est pas acceptée dans le
-        // délai, on la re-diffuse à tous les livreurs en ligne (plus de ciblage
-        // ville/zone/rayon). La garde fret lourd reste appliquée.
-        setTimeout(function () {
-          const cur = deliveryForId(delivery.id);
-          if (cur && cur.status === 'available') {
-            const pub = publicDelivery(cur);
-            courierSockets.forEach(function (ws, userId) {
-              const c = courierForUser(userId);
-              if (c && c.status === 'online' && courierMatchesDelivery(c, cur)) {
-                sendDelivery(ws, { type: 'delivery-offer', delivery: pub });
-              }
-            });
-          }
-        }, DELIVERY_WIDEN_AFTER_MS);
-        // Timeout « jamais livrée » : si la course est restée « en attente »
-        // (élargie mais jamais acceptée), on l'annule automatiquement. La
-        // commande liée est alors annulée/remboursée (voir cancelDelivery).
-        setTimeout(function () {
-          const cur = deliveryForId(delivery.id);
-          if (cur && cur.status === 'available') {
-            cancelDelivery(cur, 'system', 'Aucun livreur n\'a accepté la course dans le délai imparti.');
-          }
-        }, DELIVERY_CANCEL_AFTER_MS);
+        // Élargissement automatique puis annulation si jamais acceptée (voir
+        // scheduleDeliveryLifecycle : DELIVERY_WIDEN_AFTER_MS / DELIVERY_CANCEL_AFTER_MS).
+        scheduleDeliveryLifecycle(delivery);
         notifyClient(delivery);
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, delivery: vendorDeliveryView(delivery) }));
