@@ -4021,12 +4021,7 @@ function sendDelivery(ws, obj) {
   try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); } catch (e) {}
 }
 
-// ----- Ciblage géographique & preuve de remise -----
-function normalizeCity(s) {
-  return String(s || '').toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // retire les accents
-    .replace(/[^a-z0-9]/g, '');
-}
+// ----- Preuve de remise & helpers -----
 function toNum(v) { const n = parseFloat(v); return isNaN(n) ? null : n; }
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -4047,53 +4042,17 @@ const DELIVERY_WIDEN_AFTER_MS = 5 * 60 * 1000; // 5 minutes (TEST — valeur pro
 // livrée » après élargissement sans acceptation.
 const DELIVERY_CANCEL_AFTER_MS = 10 * 60 * 1000; // 10 minutes (TEST — valeur prod : 30 minutes)
 
-// Une course en attente est « élargie » dès qu'elle dépasse le délai sans
-// avoir été acceptée. Elle devient alors visible par tous les livreurs en
-// ligne (hors garde fret lourd), quel que soit leur secteur.
-function deliveryWidened(d) {
-  if (!d || d.status !== 'available') return false;
-  const created = Date.parse(d.createdAt || '');
-  if (!created) return false;
-  return (Date.now() - created) >= DELIVERY_WIDEN_AFTER_MS;
-}
-
-// Un livreur en ligne reçoit une course uniquement s'il est pertinent
-// géographiquement (ville, zone ou rayon). Après le délai d'élargissement, la
-// course devient visible par tous les livreurs en ligne. Sans aucune info géo
-// sur la course, on conserve la diffusion large (rétrocompatibilité).
+// Un livreur en ligne est éligible à toute course disponible. On conserve
+// seulement deux garde-fous : ne pas re-solliciter un livreur qui a déjà refusé,
+// et réserver le fret lourd (pesée) aux véhicules capables (camion/semi).
+// La diffusion est volontairement large : publier une course la rend visible à
+// tous les livreurs en ligne, sans filtre géographique (prévisible en test).
 function courierMatchesDelivery(c, d) {
   if (!c || c.status !== 'online') return false;
-  // Un livreur qui a déjà refusé la course n'est plus re-sollicité.
   if (Array.isArray(d.refusedBy) && d.refusedBy.indexOf(c.id) >= 0) return false;
-  // Fret lourd (catégories à pesée : matériaux, agricole, vrac) : seul un
-  // livreur disposant d'un camion/semi peut recevoir la course. Les catégories
-  // légères (nourriture, colis) restent ouvertes à moto/vélo/voiture.
   const freight = catalogEntry(d.deliveryType);
   if (freight && freight.weighing && vehicleRank(c.vehicle) < vehicleRank('camion')) return false;
-  // Élargissement automatique : après le délai, tout livreur en ligne est éligible.
-  if (deliveryWidened(d)) return true;
-  const city = d.pickupCity || d.deliveryCity || '';
-  const zone = d.pickupZone || d.deliveryZone || '';
-  const hasGeo = !!(city || zone || d.pickupLat != null || d.deliveryLat != null);
-  if (!hasGeo) return true;
-
-  const cCity = normalizeCity(c.city);
-  if (cCity && normalizeCity(city) === cCity) return true;
-
-  if (c.zone) {
-    const cz = normalizeCity(c.zone);
-    const hay = normalizeCity([d.pickupAddress, d.deliveryAddress, d.pickupCity, d.deliveryCity, zone].join(' '));
-    if (cz && hay.indexOf(cz) >= 0) return true;
-  }
-
-  const clat = toNum(c.lat), clng = toNum(c.lng);
-  const plat = toNum(d.pickupLat != null ? d.pickupLat : d.deliveryLat);
-  const plng = toNum(d.pickupLng != null ? d.pickupLng : d.deliveryLng);
-  if (clat != null && clng != null && plat != null && plng != null) {
-    const radiusKm = Number(d.radiusKm) > 0 ? Number(d.radiusKm) : 15;
-    if (haversineKm(clat, clng, plat, plng) <= radiusKm) return true;
-  }
-  return false;
+  return true;
 }
 
 function proofCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
