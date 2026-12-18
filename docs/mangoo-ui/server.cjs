@@ -4261,6 +4261,17 @@ function cancelDelivery(delivery, actor, reason) {
   saveDeliveries();
   notifyVendor(delivery);
   notifyClient(delivery);
+  // Prévient les livreurs connectés que la course est clôturée :
+  //  - le livreur assigné reçoit l'état « annulé » pour retirer sa course active ;
+  //  - les autres livreurs voient l'offre disparaître (plus de course à prendre).
+  courierSockets.forEach(function (ws, userId) {
+    const courier = courierForUser(userId);
+    if (courier && delivery.courierId === courier.id) {
+      sendDelivery(ws, { type: 'delivery-updated', delivery: courierDeliveryView(delivery) });
+    } else {
+      sendDelivery(ws, { type: 'delivery-taken', deliveryId: delivery.id });
+    }
+  });
   return { ok: true };
 }
 

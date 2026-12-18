@@ -938,7 +938,13 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
         delete myDeliveries[id];
         renderAll();
         showToast('Course refusée.', 'info');
-      } else { showToast((res.data && res.data.error) || 'Refus impossible.', 'err'); }
+      } else {
+        // Course déjà clôturée (acceptée par un autre livreur, annulée ou expirée) :
+        // on retire la carte locale et on resynchronise pour que le bouton
+        // « Accepter la course » ne continue pas de clignoter.
+        if (res.status === 409) { delete myDeliveries[id]; loadOrders(); }
+        showToast((res.data && res.data.error) || 'Refus impossible.', 'err');
+      }
     }).catch(function () { showToast('Serveur injoignable.', 'err'); });
   }
 
