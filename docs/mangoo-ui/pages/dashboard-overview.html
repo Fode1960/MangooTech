@@ -819,13 +819,17 @@ html.dark {
           // celles déjà payées (`payee`/`confirmee`/`en-preparation`/`en-livraison`).
           var st = String((o && o.status) || '').toLowerCase();
           if (st !== 'livree' && st !== 'annulee') aLivrer += 1;
+          // Une commande annulée n'est pas une vente : exclue du chiffre d'affaires.
+          if (st === 'annulee') return;
           var ts = o && (o.createdAt || o.ts);
           if (ts) {
             var t = new Date(ts).getTime();
-            if (!isNaN(t) && t >= monthStart) ventes += 1;
+            if (!isNaN(t) && t >= monthStart) {
+              ventes += Number(o.amountN != null ? o.amountN : o.amount) || 0;
+            }
           }
         });
-        setKpi('kpi-orders', 'Ventes ce mois', String(ventes), '');
+        setKpi('kpi-orders', 'Ventes ce mois', fmtFCFA(ventes) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span>', '');
         setKpi('kpi-messages', 'Commandes à livrer', String(aLivrer), '');
       });
 
