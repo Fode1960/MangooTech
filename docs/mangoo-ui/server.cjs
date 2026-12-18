@@ -3882,6 +3882,7 @@ function freightSummary(type) {
 // Machine à états stricte : seules les transitions valides sont autorisées.
 // Cela évite qu'un livreur ou un vendeur ne force un statut incohérent.
 const DELIVERY_TRANSITIONS = {
+  pending: ['available', 'cancelled'],
   available: ['dispatched', 'accepted', 'cancelled'],
   dispatched: ['accepted', 'cancelled'],
   accepted: ['picked_up', 'cancelled'],
@@ -4038,13 +4039,13 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 // Délai (ms) après lequel une course toujours « en attente de livreur » est
 // élargie à tous les livreurs en ligne (élargissement automatique).
-const DELIVERY_WIDEN_AFTER_MS = 60 * 1000; // 1 minute (TEST — valeur prod : 8 minutes)
+const DELIVERY_WIDEN_AFTER_MS = 5 * 60 * 1000; // 5 minutes (TEST — valeur prod : 8 minutes)
 
 // Délai (ms) après lequel une course restée « en attente » (élargie mais jamais
 // acceptée) est automatiquement annulée : la commande boutique liée est alors
 // annulée et remboursée (voir cancelDelivery). Couvre le cas « course jamais
 // livrée » après élargissement sans acceptation.
-const DELIVERY_CANCEL_AFTER_MS = 2 * 60 * 1000; // 2 minutes (TEST — valeur prod : 30 minutes)
+const DELIVERY_CANCEL_AFTER_MS = 10 * 60 * 1000; // 10 minutes (TEST — valeur prod : 30 minutes)
 
 // Une course en attente est « élargie » dès qu'elle dépasse le délai sans
 // avoir été acceptée. Elle devient alors visible par tous les livreurs en
@@ -4343,19 +4344,18 @@ function createDeliveryForOrder(order) {
     deliveryType: 'produits',
     vehicle: String(freight.vehicle || 'moto').trim(),
     notes: '',
-    status: 'available',
+    status: 'pending',
     courierId: null, courierName: null,
     pickupCode: proofCode(),
     deliveryCode: proofCode(),
     proof: null,
     createdAt: nowIso(), updatedAt: nowIso(),
-    timeline: [{ status: 'available', at: nowIso() }]
+    timeline: [{ status: 'pending', at: nowIso() }]
   };
   deliveries.unshift(delivery);
   saveDeliveries();
-  broadcastDeliveryOffer(delivery);
-  scheduleDeliveryLifecycle(delivery);
-  notifyClient(delivery);
+  // La course reste « à publier » (pending) : le vendeur doit la publier depuis
+  // le module Livraison pour notifier les livreurs et démarrer le compte à rebours.
   return delivery;
 }
 
@@ -10410,6 +10410,42 @@ function handleHttp(req, res) {
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, delivery: deliveryViewFor(delivery, user) }));
       });
+      return;
+    }
+
+    // Publication d'une course « à publier » (pending) par le vendeur ou l'admin.
+    // C'est l'action qui rend la course visible aux livreurs et démarre le
+    // compte à rebours (élargissement puis annulation automatique). La course
+    // créée au paiement reste en « pending » tant que le vendeur n'a pas publié.
+    if (action === 'publish' && req.method === 'POST') {
+      const user = userFromReq(req);
+      if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée.' })); return; }
+      const isOwner = isSeller(user) && canonicalRoutingId(delivery.vendorId) === canonicalRoutingId(user.vendorId || user.id);
+      if (!isOwner && user.role !== 'admin') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Accès refusé.' })); return; }
+      if (delivery.status !== 'pending') {
+        if (delivery.status === 'available') { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, delivery: deliveryViewFor(delivery, user) })); return; }
+        res.writeHead(409, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Course non publiable.' })); return;
+      }
+      pushTimeline(delivery, 'available');
+      saveDeliveries();
+      broadcastDeliveryOffer(delivery);
+      scheduleDeliveryLifecycle(delivery);
+      notifyVendor(delivery);
+      notifyClient(delivery);
+      // Relie la commande d'origine : elle passe en « en-livraison » dès publication.
+      if (delivery.orderId) {
+        const order = boutiqueOrderForId(delivery.orderId);
+        if (order) {
+          const s = String(order.status || '').toLowerCase();
+          if (s !== 'livree' && s !== 'annulee') {
+            order.status = 'en-livraison';
+            order.updatedAt = nowIso();
+            saveBoutiqueOrders();
+          }
+        }
+      }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, delivery: deliveryViewFor(delivery, user) }));
       return;
     }
 
