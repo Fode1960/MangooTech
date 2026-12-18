@@ -4038,13 +4038,13 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 // Délai (ms) après lequel une course toujours « en attente de livreur » est
 // élargie à tous les livreurs en ligne (élargissement automatique).
-const DELIVERY_WIDEN_AFTER_MS = 8 * 60 * 1000; // 8 minutes
+const DELIVERY_WIDEN_AFTER_MS = 60 * 1000; // 1 minute (TEST — valeur prod : 8 minutes)
 
 // Délai (ms) après lequel une course restée « en attente » (élargie mais jamais
 // acceptée) est automatiquement annulée : la commande boutique liée est alors
 // annulée et remboursée (voir cancelDelivery). Couvre le cas « course jamais
 // livrée » après élargissement sans acceptation.
-const DELIVERY_CANCEL_AFTER_MS = 30 * 60 * 1000; // 30 minutes
+const DELIVERY_CANCEL_AFTER_MS = 2 * 60 * 1000; // 2 minutes (TEST — valeur prod : 30 minutes)
 
 // Une course en attente est « élargie » dès qu'elle dépasse le délai sans
 // avoir été acceptée. Elle devient alors visible par tous les livreurs en
