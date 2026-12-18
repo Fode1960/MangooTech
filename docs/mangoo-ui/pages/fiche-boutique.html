@@ -1364,6 +1364,7 @@ window.__mgtInitBoutique = function () {
       var months = ['Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Aout', 'Sep', 'Oct', 'Nov', 'Dec'];
       var nowDate = new Date();
       var dateLabel = nowDate.getDate() + ' ' + months[nowDate.getMonth()] + ' ' + nowDate.getFullYear();
+      var clientId = '';
       var clientName = 'Client';
       var clientPhone = '';
       var clientEmail = '';
@@ -1372,6 +1373,7 @@ window.__mgtInitBoutique = function () {
       try {
         if (window.MangooClient && window.MangooClient.getUser) {
           var _u = window.MangooClient.getUser();
+          clientId = _u.id || '';
           clientName = _u.fullName || _u.name || 'Client';
           clientPhone = _u.phone || '';
           clientEmail = _u.email || '';
@@ -1414,6 +1416,7 @@ window.__mgtInitBoutique = function () {
             body: JSON.stringify({
               vendorId: vendorId,
               vendorName: vendorName,
+              clientId: clientId,
               items: orderItems.map(function (it) {
                 return { productId: it.productId || it.id || '', name: it.name, price: it.price, qty: it.qty };
               }),
@@ -1647,11 +1650,12 @@ window.__mgtInitBoutique = function () {
       if (window.MangooPayment && typeof window.MangooPayment.collect === 'function') {
         confirmBtn.disabled = true;
         var orderVendorId = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
-        var clientName = 'Client', clientPhone = '', clientEmail = '', clientCity = '', clientTz = '';
+        var clientId = '', clientName = 'Client', clientPhone = '', clientEmail = '', clientCity = '', clientTz = '';
         try { clientTz = (window.MangooClient && window.MangooClient.detectBrowserTimeZone) ? window.MangooClient.detectBrowserTimeZone() : (Intl.DateTimeFormat().resolvedOptions().timeZone || ''); } catch (e) {}
         try {
           if (window.MangooClient && window.MangooClient.getUser) {
             var _cu = window.MangooClient.getUser();
+            clientId = _cu.id || '';
             clientName = _cu.fullName || _cu.name || 'Client';
             clientPhone = _cu.phone || '';
             clientEmail = _cu.email || '';
@@ -1665,6 +1669,7 @@ window.__mgtInitBoutique = function () {
           order: {
             vendorId: orderVendorId,
             vendorName: vendorName,
+            clientId: clientId,
             items: cart.items.map(function (it) {
               return { productId: (it.product && it.product.id) || '', name: it.name, price: it.price, qty: it.qty };
             }),

@@ -9021,13 +9021,19 @@ function handleHttp(req, res) {
       const vendorName = String(body.vendorName || '').trim() || 'Boutique';
       const orderNo = 'CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
       const user = userFromReq(req);
+      // Le clientId est prioritairement celui de la session authentifiée. En
+      // l'absence de session résolue (visiteur invité, token expiré, origine
+      // différente), on se rabat sur l'identifiant fourni par le client afin que
+      // la commande reste rattachée au bon compte et remonte dans son KPI
+      // « Commandes en cours ».
+      const clientId = user ? user.id : String(body.clientId || body.userId || '').trim();
       const order = {
         id: 'cmd-' + crypto.randomBytes(6).toString('hex'),
         orderNo: orderNo,
         orderId: orderNo,
         vendorId: vendorId,
         vendorName: vendorName,
-        clientId: user ? user.id : '',
+        clientId: clientId,
         clientName: String(body.clientName || '').trim() || 'Client',
         clientPhone: String(body.clientPhone || '').trim(),
         clientEmail: String(body.clientEmail || '').trim(),
@@ -9086,12 +9092,15 @@ function handleHttp(req, res) {
       const total = Math.max(0, subtotal + deliveryFee - discount.amount);
       const vendorName = String(body.vendorName || '').trim() || 'Boutique';
       const orderNo = 'CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+      // Même fallback que direct-order : rattache la commande au client même
+      // quand la session n'est pas résolue côté serveur (invité, token expiré).
+      const clientId = user ? user.id : String(body.clientId || body.userId || '').trim();
       const order = {
         id: 'cmd-' + crypto.randomBytes(6).toString('hex'),
         orderNo: orderNo,
         vendorId: vendorId,
         vendorName: vendorName,
-        clientId: user ? user.id : '',
+        clientId: clientId,
         clientName: String(body.clientName || '').trim() || 'Client',
         clientPhone: String(body.clientPhone || '').trim(),
         deviceId: String(body.deviceId || '').trim(),
