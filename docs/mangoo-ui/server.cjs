@@ -3379,7 +3379,7 @@ function addNotification(userId, userType, category, title, body, link) {
   saveNotifications();
 
   // Pousse la notification en temps réel au prestataire concerné.
-  const ws = vendorSockets.get(String(userId || ''));
+  const ws = vendorSockets.get(canonicalRoutingId(userId));
   if (ws && ws.readyState === 1) {
     try {
       ws.send(JSON.stringify({ type: 'notification-new', notification: n }));
@@ -4148,7 +4148,7 @@ function deliveryViewFor(d, user) {
     return (c && d.courierId === c.id) ? courierDeliveryView(d) : publicDelivery(d);
   }
   if (isSeller(user)) {
-    return (d.vendorId === (user.vendorId || user.id)) ? vendorDeliveryView(d) : publicDelivery(d);
+    return (canonicalRoutingId(d.vendorId) === canonicalRoutingId(user.vendorId || user.id)) ? vendorDeliveryView(d) : publicDelivery(d);
   }
   if (user.role === 'client') {
     return (normalizePhone(d.clientPhone) === normalizePhone(user.phone)) ? clientDeliveryView(d) : publicDelivery(d);
@@ -4169,7 +4169,7 @@ function broadcastDeliveryOffer(delivery) {
 // Prévient un vendeur de l'avancement de sa course (avec les codes de preuve).
 function notifyVendor(delivery) {
   if (!delivery) return;
-  const ws = vendorSockets.get(String(delivery.vendorId || ''));
+  const ws = vendorSockets.get(canonicalRoutingId(delivery.vendorId));
   sendDelivery(ws, { type: 'delivery-updated', delivery: vendorDeliveryView(delivery) });
 }
 
@@ -10163,7 +10163,7 @@ function handleHttp(req, res) {
         const delivery = {
           id: 'dlv-' + crypto.randomBytes(6).toString('hex'),
           ref: nextDeliveryRef(),
-          vendorId: user.vendorId || user.id,
+          vendorId: canonicalRoutingId(user.vendorId || user.id),
           vendorName: user.enseigne || user.name,
           orderId: linkedOrderId,
           pickupAddress: pickupAddress, pickupCity: String(body.pickupCity || '').trim(),
@@ -10217,7 +10217,8 @@ function handleHttp(req, res) {
           return false;
         });
       } else if (isSeller(user)) {
-        list = list.filter(function (d) { return d.vendorId === (user.vendorId || user.id); });
+        const vcanon = canonicalRoutingId(user.vendorId || user.id);
+        list = list.filter(function (d) { return canonicalRoutingId(d.vendorId) === vcanon; });
       } else if (user.role === 'client') {
         list = list.filter(function (d) { return normalizePhone(d.clientPhone) === normalizePhone(user.phone); });
       }
@@ -10302,7 +10303,7 @@ function handleHttp(req, res) {
         if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée.' })); return; }
         const c = user.role === 'livreur' ? courierForUser(user.id) : null;
         const isAssignedCourier = c && delivery.courierId === c.id;
-        const isOwner = isSeller(user) && delivery.vendorId === (user.vendorId || user.id);
+        const isOwner = isSeller(user) && canonicalRoutingId(delivery.vendorId) === canonicalRoutingId(user.vendorId || user.id);
         const isAdmin = user.role === 'admin';
         const next = String(body.status || '').trim();
         if (DELIVERY_STATUSES.indexOf(next) < 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Statut invalide.' })); return; }
@@ -10408,7 +10409,7 @@ function handleHttp(req, res) {
         body = body || {};
         const user = userFromReq(req);
         if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée.' })); return; }
-        const isOwner = isSeller(user) && delivery.vendorId === (user.vendorId || user.id);
+        const isOwner = isSeller(user) && canonicalRoutingId(delivery.vendorId) === canonicalRoutingId(user.vendorId || user.id);
         if (!isOwner && user.role !== 'admin') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Accès refusé.' })); return; }
         const courierId = String(body.courierId || '').trim();
         const target = couriers.find(function (x) { return x.id === courierId; });
@@ -10904,6 +10905,23 @@ function handleHttp(req, res) {
     });
     if (rebuilt) changes.reglements = rebuilt;
 
+    // 4. Pont commande → livraison : recrée les courses manquantes pour les
+    //    commandes « livraison » déjà réglées (payée/séquestrée) qui n'ont pas
+    //    encore de course liée. Couvre les commandes réglées avant l'ajout du
+    //    pont (createDeliveryForOrder) et tout chemin qui n'aurait pas déclenché
+    //    la création automatique au moment du paiement.
+    let relinked = 0;
+    boutiqueOrders.forEach(function (o) {
+      if (!o || !o.id) return;
+      if (String(o.fulfillment || '').toLowerCase() !== 'livraison') return;
+      const s = String(o.status || '').toLowerCase();
+      if (s !== 'payee' && s !== 'sequestre') return;
+      if (deliveryForOrder(o.id)) return;
+      createDeliveryForOrder(o);
+      relinked++;
+    });
+    if (relinked) changes.courses = relinked;
+
     if (Object.keys(changes).length) {
       console.log('[Réconciliation boutique] données réparées :', JSON.stringify(changes));
     }
@@ -11235,8 +11253,8 @@ function handleDeliveryConnection(ws, req) {
     sendDelivery(ws, { type: 'delivery-ready', courier: publicCourier(ensureCourierForUser(user)) });
   } else if (isSeller(user)) {
     ws.deliveryRole = 'vendeur';
-    vendorSockets.set(user.vendorId || user.id, ws);
-    sendDelivery(ws, { type: 'delivery-ready', vendorId: user.vendorId || user.id });
+    vendorSockets.set(canonicalRoutingId(user.vendorId || user.id), ws);
+    sendDelivery(ws, { type: 'delivery-ready', vendorId: canonicalRoutingId(user.vendorId || user.id) });
   } else if (user.role === 'client') {
     ws.deliveryRole = 'client';
     const key = normalizePhone(user.phone);
@@ -11276,7 +11294,7 @@ function handleDeliveryConnection(ws, req) {
       if (courierSockets.get(ws.deliveryUserId) === ws) courierSockets.delete(ws.deliveryUserId);
     }
     if (ws.deliveryRole === 'vendeur' && ws.deliveryUserId) {
-      const key = user.vendorId || user.id;
+      const key = canonicalRoutingId(user.vendorId || user.id);
       if (vendorSockets.get(key) === ws) vendorSockets.delete(key);
     }
     if (ws.deliveryRole === 'client' && user && user.phone) {
