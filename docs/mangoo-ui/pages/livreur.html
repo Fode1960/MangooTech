@@ -841,7 +841,10 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
         (items ? '<div class="flex items-start gap-2 caption"><i data-lucide="package" class="w-4 h-4 mt-0.5 flex-shrink-0" style="color: rgb(var(--mgt-muted-foreground));"></i><span style="color: rgb(var(--mgt-muted-foreground));">' + items + '</span></div>' : '') +
         (d.notes ? '<div class="caption px-2 py-1 rounded" style="background-color: rgb(var(--mgt-muted)); color: rgb(var(--mgt-muted-foreground));">' + esc(d.notes) + '</div>' : '') +
       '</div>' +
-      '<button data-accept="' + esc(d.id) + '" class="accept-btn pulse-cta w-full h-11 rounded-lg text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground));">Accepter la course</button>' +
+      '<div class="flex gap-2">' +
+        '<button data-accept="' + esc(d.id) + '" class="accept-btn pulse-cta flex-1 h-11 rounded-lg text-sm font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground));">Accepter la course</button>' +
+        '<button data-refuse="' + esc(d.id) + '" class="h-11 px-3 rounded-lg text-sm font-semibold transition-colors" style="background-color: rgb(var(--mgt-error)/.1); color: rgb(var(--mgt-error));">Refuser</button>' +
+      '</div>' +
     '</div>';
   }
 
@@ -926,6 +929,16 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
         if (res.status === 409) { delete myDeliveries[id]; loadOrders(); }
         showToast((res.data && res.data.error) || 'Course déjà prise.', 'err');
       }
+    }).catch(function () { showToast('Serveur injoignable.', 'err'); });
+  }
+
+  function refuseCourse(id) {
+    apiPost('/api/delivery/orders/' + encodeURIComponent(id) + '/refuse').then(function (res) {
+      if (res.ok && res.data.ok) {
+        delete myDeliveries[id];
+        renderAll();
+        showToast('Course refusée.', 'info');
+      } else { showToast((res.data && res.data.error) || 'Refus impossible.', 'err'); }
     }).catch(function () { showToast('Serveur injoignable.', 'err'); });
   }
 
@@ -1107,6 +1120,8 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   document.body.addEventListener('click', function (e) {
     var t = e.target.closest('[data-accept]');
     if (t) { acceptCourse(t.getAttribute('data-accept')); return; }
+    t = e.target.closest('[data-refuse]');
+    if (t) { refuseCourse(t.getAttribute('data-refuse')); return; }
     t = e.target.closest('[data-advance]');
     if (t) { advanceCourse(t.getAttribute('data-advance'), t.getAttribute('data-to')); return; }
     t = e.target.closest('[data-cancel]');

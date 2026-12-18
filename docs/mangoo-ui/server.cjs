@@ -3997,6 +3997,7 @@ function publicDelivery(d) {
     notes: d.notes || '',
     status: d.status, courierId: d.courierId, courierName: d.courierName,
     createdAt: d.createdAt, updatedAt: d.updatedAt,
+    cancelReason: d.cancelReason || '', cancelledBy: d.cancelledBy || null, cancelledAt: d.cancelledAt || null,
     timeline: Array.isArray(d.timeline) ? d.timeline : []
   };
 }
@@ -4039,6 +4040,12 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 // élargie à tous les livreurs en ligne (élargissement automatique).
 const DELIVERY_WIDEN_AFTER_MS = 8 * 60 * 1000; // 8 minutes
 
+// Délai (ms) après lequel une course restée « en attente » (élargie mais jamais
+// acceptée) est automatiquement annulée : la commande boutique liée est alors
+// annulée et remboursée (voir cancelDelivery). Couvre le cas « course jamais
+// livrée » après élargissement sans acceptation.
+const DELIVERY_CANCEL_AFTER_MS = 30 * 60 * 1000; // 30 minutes
+
 // Une course en attente est « élargie » dès qu'elle dépasse le délai sans
 // avoir été acceptée. Elle devient alors visible par tous les livreurs en
 // ligne (hors garde fret lourd), quel que soit leur secteur.
@@ -4055,6 +4062,8 @@ function deliveryWidened(d) {
 // sur la course, on conserve la diffusion large (rétrocompatibilité).
 function courierMatchesDelivery(c, d) {
   if (!c || c.status !== 'online') return false;
+  // Un livreur qui a déjà refusé la course n'est plus re-sollicité.
+  if (Array.isArray(d.refusedBy) && d.refusedBy.indexOf(c.id) >= 0) return false;
   // Fret lourd (catégories à pesée : matériaux, agricole, vrac) : seul un
   // livreur disposant d'un camion/semi peut recevoir la course. Les catégories
   // légères (nourriture, colis) restent ouvertes à moto/vélo/voiture.
@@ -4171,6 +4180,88 @@ function notifyClient(delivery) {
   if (!key) return;
   const ws = clientSockets.get(key);
   sendDelivery(ws, { type: 'delivery-updated', delivery: clientDeliveryView(delivery) });
+}
+
+// Annulation centralisée d'une course (refus transformé en annulation, annulation
+// vendeur, ou timeout sans acceptation). Couvre les cas limites de la boucle
+// livraison :
+//   1. libère le livreur assigné (sans rémunération),
+//   2. annule la commande boutique liée si elle n'est ni livrée ni déjà annulée,
+//   3. neutralise le règlement vendeur (séquestre « pending » → aucun gain) et
+//      recrédite le portefeuille vendeur pour rester cohérent,
+//   4. trace le remboursement dû au client.
+function cancelDelivery(delivery, actor, reason) {
+  if (!delivery) return { ok: false, error: 'Livraison introuvable.' };
+  if (delivery.status === 'cancelled' || delivery.status === 'delivered') return { ok: true, already: true };
+
+  pushTimeline(delivery, 'cancelled');
+  delivery.cancelReason = String(reason || 'Course annulée');
+  delivery.cancelledBy = actor || null;
+  delivery.cancelledAt = nowIso();
+
+  // Libère le livreur assigné, le cas échéant, sans lui verser de rémunération.
+  if (delivery.courierId) {
+    const assigned = couriers.find(function (x) { return x && x.id === delivery.courierId; });
+    if (assigned && assigned.status === 'busy') {
+      assigned.status = 'online';
+      saveCouriers();
+    }
+  }
+
+  // Pont commande boutique → livraison : une course annulée avant livraison
+  // annule la commande d'origine (si encore ni livrée ni annulée).
+  if (delivery.orderId) {
+    const order = boutiqueOrderForId(delivery.orderId);
+    if (order) {
+      const s = String(order.status || '').toLowerCase();
+      if (s !== 'livree' && s !== 'annulee') {
+        order.status = 'annulee';
+        order.cancelledAt = nowIso();
+        order.cancelReason = String(reason || 'Course annulée — livraison non effectuée');
+        order.updatedAt = nowIso();
+        saveBoutiqueOrders();
+
+        // Neutralise le crédit vendeur déjà appliqué au portefeuille au moment du
+        // règlement. Le séquestre est dérivé par ledgerBreakdown, qui ignore
+        // désormais les commandes annulées (aucun gain fantôme).
+        const gross = Math.round(Number(order.total) || 0);
+        const rate = order.commissionRate != null ? Number(order.commissionRate) : planCommissionFor(order.vendorId);
+        const net = Math.max(0, Math.round(Number(order.settlementAmount) != null ? Number(order.settlementAmount) : (gross - Math.round(gross * rate / 100))));
+        if (net > 0) {
+          const w = walletFor(canonicalRoutingId(order.vendorId));
+          w.balance = Math.max(0, Math.round((Number(w.balance) || 0) - net));
+          w.updatedAt = nowIso();
+          saveWallets();
+        }
+
+        // Trace du remboursement dû au client (aucun débit réel en démo ; le
+        // remboursement Mobile Money réel sera branché au maillon paiement).
+        const clientKey = String(order.clientId || '') || (order.clientPhone ? normalizePhone(order.clientPhone) : '');
+        if (clientKey) {
+          recordTransaction({
+            userId: clientKey,
+            userType: 'client',
+            kind: 'boutique-order-refund',
+            operator: order.operator || '',
+            operatorLabel: order.operatorLabel || '',
+            amount: Math.round(Number(order.total) || 0),
+            feeAmount: 0,
+            status: 'completed',
+            mode: 'demo',
+            description: 'Remboursement — ' + (order.orderNo || order.id) + ' (livraison annulée)',
+            reference: String(order.id || ''),
+            paidAt: nowIso(),
+            meta: { orderId: order.id, orderNo: order.orderNo, vendorId: order.vendorId }
+          });
+        }
+      }
+    }
+  }
+
+  saveDeliveries();
+  notifyVendor(delivery);
+  notifyClient(delivery);
+  return { ok: true };
 }
 
 function operatorById(id) { return MOBILE_MONEY_OPERATORS[id] || null; }
@@ -4325,6 +4416,10 @@ function ledgerBreakdown(userId) {
     const a = Math.round(Number(t.amount) || 0);
     if (t.kind === 'boutique-order-settlement') {
       const o = boutiqueOrderForId(String((t.meta && t.meta.orderId) || t.reference || ''));
+      // Commande annulée (livraison jamais effectuée) : aucun gain vendeur.
+      // On retire le règlement du séquestre pour ne pas laisser un « gain »
+      // fantôme bloqué en pending alors que la vente a été annulée.
+      if (o && String(o.status || '').toLowerCase() === 'annulee') continue;
       if (o && String(o.status || '').toLowerCase() === 'livree') available += a;
       else pending += a;
     } else if (LEDGER_CREDIT_KINDS.indexOf(t.kind) >= 0) {
@@ -10003,6 +10098,15 @@ function handleHttp(req, res) {
             });
           }
         }, DELIVERY_WIDEN_AFTER_MS);
+        // Timeout « jamais livrée » : si la course est restée « en attente »
+        // (élargie mais jamais acceptée), on l'annule automatiquement. La
+        // commande liée est alors annulée/remboursée (voir cancelDelivery).
+        setTimeout(function () {
+          const cur = deliveryForId(delivery.id);
+          if (cur && cur.status === 'available') {
+            cancelDelivery(cur, 'system', 'Aucun livreur n\'a accepté la course dans le délai imparti.');
+          }
+        }, DELIVERY_CANCEL_AFTER_MS);
         notifyClient(delivery);
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, delivery: vendorDeliveryView(delivery) }));
@@ -10081,6 +10185,23 @@ function handleHttp(req, res) {
       return;
     }
 
+    // Refus d'une course proposée (le livreur décline l'offre). La course reste
+    // « available » pour les autres livreurs ; celui qui a refusé n'est plus
+    // re-sollicité (refusedBy). Distinct d'une annulation, qui clôt la course.
+    if (action === 'refuse' && req.method === 'POST') {
+      const user = userFromReq(req);
+      if (!user || user.role !== 'livreur') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Profil livreur requis.' })); return; }
+      const c = ensureCourierForUser(user);
+      if (!c) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Profil livreur introuvable.' })); return; }
+      if (delivery.status !== 'available') { res.writeHead(409, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Cette course n\'est plus disponible.' })); return; }
+      if (!Array.isArray(delivery.refusedBy)) delivery.refusedBy = [];
+      if (delivery.refusedBy.indexOf(c.id) < 0) delivery.refusedBy.push(c.id);
+      saveDeliveries();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, refused: true, deliveryId: delivery.id }));
+      return;
+    }
+
     // Mise à jour de statut par le livreur assigné (ou vendeur/admin pour annuler).
     if (action === 'status' && req.method === 'POST') {
       readJsonBody(req, function (err, body) {
@@ -10136,41 +10257,48 @@ function handleHttp(req, res) {
           if (deliveryPhoto.indexOf('data:image') === 0) delivery.proof.deliveryPhoto = deliveryPhoto.slice(0, 500000);
         }
 
+        // Annulation : déléguée à la fonction centralisée (libère le livreur,
+        // annule la commande liée et neutralise le séquestre/remboursement).
+        if (next === 'cancelled') {
+          cancelDelivery(delivery, user ? String(user.role) + ':' + String(user.vendorId || user.id) : null, String(body.reason || '').trim() || 'Annulée par ' + (user ? (user.name || user.role) : 'système'));
+          res.writeHead(200, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: true, delivery: deliveryViewFor(delivery, user) }));
+          return;
+        }
+
         pushTimeline(delivery, next);
-        if (next === 'delivered' || next === 'cancelled') {
+        if (next === 'delivered') {
           if (delivery.courierId) {
             const assigned = couriers.find(function (x) { return x.id === delivery.courierId; });
             if (assigned) {
               assigned.status = 'online';
-              if (next === 'delivered') {
-                assigned.completedDeliveries = (assigned.completedDeliveries || 0) + 1;
-                // Rémunération du livreur : forfait selon le véhicule requis.
-                const fee = courierFeeForVehicle(delivery.vehicle || assigned.vehicle);
-                const w = walletFor(assigned.userId);
-                w.balance = Math.round((Number(w.balance) || 0) + fee);
-                w.updatedAt = nowIso();
-                assigned.earnings = Math.round((Number(assigned.earnings) || 0) + fee);
-                recordTransaction({
-                  userId: assigned.userId, userType: 'livreur', kind: 'delivery-earning',
-                  amount: fee, feeAmount: 0, status: 'completed', mode: 'internal',
-                  description: 'Course livrée — ' + (delivery.ref || delivery.id),
-                  reference: String(delivery.id || ''), paidAt: nowIso()
-                });
-                saveWallets();
-              }
+              assigned.completedDeliveries = (assigned.completedDeliveries || 0) + 1;
+              // Rémunération du livreur : forfait selon le véhicule requis.
+              const fee = courierFeeForVehicle(delivery.vehicle || assigned.vehicle);
+              const w = walletFor(assigned.userId);
+              w.balance = Math.round((Number(w.balance) || 0) + fee);
+              w.updatedAt = nowIso();
+              assigned.earnings = Math.round((Number(assigned.earnings) || 0) + fee);
+              recordTransaction({
+                userId: assigned.userId, userType: 'livreur', kind: 'delivery-earning',
+                amount: fee, feeAmount: 0, status: 'completed', mode: 'internal',
+                description: 'Course livrée — ' + (delivery.ref || delivery.id),
+                reference: String(delivery.id || ''), paidAt: nowIso()
+              });
+              saveWallets();
               saveCouriers();
             }
           }
-        }
-        // Pont commande boutique → livraison : quand le livreur marque la course
-        // « livrée », la commande d'origine passe automatiquement en « livrée »,
-        // ce qui libère le séquestre vendeur (ledgerBreakdown).
-        if (next === 'delivered' && delivery.orderId) {
-          const order = boutiqueOrderForId(delivery.orderId);
-          if (order && String(order.status || '').toLowerCase() !== 'livree' && String(order.status || '').toLowerCase() !== 'annulee') {
-            order.status = 'livree';
-            order.updatedAt = nowIso();
-            saveBoutiqueOrders();
+          // Pont commande boutique → livraison : quand le livreur marque la course
+          // « livrée », la commande d'origine passe automatiquement en « livrée »,
+          // ce qui libère le séquestre vendeur (ledgerBreakdown).
+          if (delivery.orderId) {
+            const order = boutiqueOrderForId(delivery.orderId);
+            if (order && String(order.status || '').toLowerCase() !== 'livree' && String(order.status || '').toLowerCase() !== 'annulee') {
+              order.status = 'livree';
+              order.updatedAt = nowIso();
+              saveBoutiqueOrders();
+            }
           }
         }
         saveDeliveries();
