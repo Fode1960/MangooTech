@@ -82,13 +82,13 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
       <div class="rounded-xl p-5 border" style="background-color: rgb(var(--mgt-card)); border-color: rgb(var(--mgt-border));"><p class="caption mb-1" style="color: rgb(var(--mgt-muted-foreground));">Annulées</p><p class="text-2xl font-bold tabular-nums" id="kpi-cancelled" style="color: rgb(var(--mgt-muted-foreground));">0</p></div>
     </div>
 
-    <!-- Commandes à livrer (pont commandes → livraison) -->
+    <!-- Courses à publier (créées au paiement d'une commande livraison) -->
     <section id="orders-to-ship" class="rounded-xl border overflow-hidden" style="background-color: rgb(var(--mgt-card)); border-color: rgb(var(--mgt-border));">
       <div class="flex items-center justify-between p-5 pb-4">
-        <h2 class="h3" style="color: rgb(var(--mgt-foreground));">Commandes à livrer</h2>
-        <span class="caption" style="color: rgb(var(--mgt-muted-foreground));" id="orders-to-ship-count">0 commande(s)</span>
+        <h2 class="h3" style="color: rgb(var(--mgt-foreground));">À publier</h2>
+        <span class="caption" style="color: rgb(var(--mgt-muted-foreground));" id="orders-to-ship-count">0 course(s)</span>
       </div>
-      <div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Commande</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="orders-to-ship-body"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-sm min-w-[680px]"><thead><tr class="text-left text-xs font-semibold uppercase tracking-wide border-b" style="color: rgb(var(--mgt-muted-foreground)); border-color: rgb(var(--mgt-border));"><th class="px-5 py-3">Réf</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Livraison</th><th class="px-5 py-3">Statut</th><th class="px-5 py-3 text-right">Actions</th></tr></thead><tbody id="orders-to-ship-body"></tbody></table></div>
     </section>
 
     <!-- Créer une livraison -->
@@ -155,8 +155,6 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   var token = localStorage.getItem('mgt_token') || '';
   var me = null;            // user connecté (vendeur)
   var myDeliveries = {};    // id -> delivery
-  var ordersToShip = {};    // id -> commande (GET /api/orders)
-  var pendingOrderId = null; // commande source quand on clique « Expédier »
   var couriers = [];        // livreurs en ligne
   var ws = null, wsRetry = null, wsAttempt = 0;
 
@@ -246,67 +244,31 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     });
   }
 
-  // ===== Pont commandes → livraison =====
-  // Une commande « commandee » est non réglée (garde paiement) : elle ne doit
-  // pas apparaître dans « Commandes à livrer ». Seules les commandes réglées
-  // (« confirmee » = payée/sequestre) et « en-preparation » sont expédiables.
-  var SHIP_STATUSES = { confirmee: 'Confirmée', 'en-preparation': 'En préparation' };
-
-  function loadOrders() {
-    return apiGet('/api/orders').then(function (res) {
-      ordersToShip = {};
-      if (res.ok && res.data.ok) {
-        (res.data.orders || []).forEach(function (o) { if (o && o.id) ordersToShip[o.id] = o; });
-      }
-      renderOrdersToShip();
-    }).catch(function () { renderOrdersToShip(); });
+  // ===== Courses à publier =====
+  // Une commande « livraison » réglée crée automatiquement une course au statut
+  // « pending » (createDeliveryForOrder côté serveur). Elle n'est proposée aux
+  // livreurs qu'une fois publiée par le vendeur. Cette file liste donc les
+  // courses en attente de publication, directement depuis myDeliveries.
+  function pendingDeliveries() {
+    return Object.keys(myDeliveries).map(function (k) { return myDeliveries[k]; }).filter(function (d) { return d.status === 'pending'; });
   }
 
-  function ordersNeedingShipment() {
-    return Object.keys(ordersToShip).map(function (k) { return ordersToShip[k]; }).filter(function (o) {
-      return o.fulfillment !== 'retrait' && (o.status === 'confirmee' || o.status === 'en-preparation');
-    });
-  }
-
-  function orderStatusPill(s) {
-    var color = s === 'en-preparation' ? 'rgb(var(--mgt-info))' : 'rgb(var(--mgt-warning))';
-    return '<span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full" style="background-color:' + color + '/.15;color:' + color + ';"><span class="w-1.5 h-1.5 rounded-full" style="background-color:' + color + ';"></span>' + esc(SHIP_STATUSES[s] || s) + '</span>';
-  }
-
-  function orderToShipRow(o) {
+  function pendingRow(d) {
+    var items = (d.items || []).map(function (it) { return esc(it.name) + (it.qty > 1 ? ' ×' + it.qty : ''); }).join(', ');
     return '<tr class="border-b" style="border-color: rgb(var(--mgt-border));">' +
-      '<td class="px-5 py-3.5"><div class="font-semibold" style="color: rgb(var(--mgt-foreground));">' + esc(o.orderNo || o.id) + '</div><div class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + esc(o.service || '') + '</div></td>' +
-      '<td class="px-5 py-3.5" style="color: rgb(var(--mgt-foreground));">' + esc(o.clientName || 'Client') + (o.clientPhone ? '<div class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + esc(o.clientPhone) + '</div>' : '') + '</td>' +
-      '<td class="px-5 py-3.5" style="color: rgb(var(--mgt-foreground));">' + esc(o.address || '—') + '</td>' +
-      '<td class="px-5 py-3.5">' + orderStatusPill(o.status) + '</td>' +
-      '<td class="px-5 py-3.5 text-right whitespace-nowrap"><button data-ship-order="' + esc(o.id) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground));"><i data-lucide="truck" class="w-3.5 h-3.5"></i> Expédier</button></td></tr>';
+      '<td class="px-5 py-3.5"><div class="font-semibold" style="color: rgb(var(--mgt-foreground));">' + esc(d.ref) + '</div>' + freightLine(d) + '<div class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + money(d.amount) + '</div></td>' +
+      '<td class="px-5 py-3.5" style="color: rgb(var(--mgt-foreground));">' + esc(d.clientName || 'Client') + (d.clientPhone ? '<div class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + esc(d.clientPhone) + '</div>' : '') + '</td>' +
+      '<td class="px-5 py-3.5" style="color: rgb(var(--mgt-foreground));">' + esc(d.deliveryAddress || '—') + (items ? '<div class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + items + '</div>' : '') + proofCodes(d) + '</td>' +
+      '<td class="px-5 py-3.5">' + statusPill(d.status) + '</td>' +
+      '<td class="px-5 py-3.5 text-right whitespace-nowrap"><button data-publish="' + esc(d.id) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground));"><i data-lucide="send" class="w-3.5 h-3.5"></i> Publier aux livreurs</button> <button data-cancel="' + esc(d.id) + '" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="background-color: rgb(var(--mgt-error)/.1); color: rgb(var(--mgt-error));">Annuler</button></td></tr>';
   }
 
-  function renderOrdersToShip() {
-    var list = ordersNeedingShipment();
+  function renderPending() {
+    var list = pendingDeliveries();
     list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
-    $('orders-to-ship-count').textContent = list.length + ' commande(s)';
-    $('orders-to-ship-body').innerHTML = list.length ? list.map(orderToShipRow).join('') : emptyRow(5, 'Aucune commande en attente de livraison.');
+    $('orders-to-ship-count').textContent = list.length + ' course(s)';
+    $('orders-to-ship-body').innerHTML = list.length ? list.map(pendingRow).join('') : emptyRow(5, 'Aucune course en attente de publication.');
     lucide.createIcons();
-  }
-
-  function shipOrder(id) {
-    var o = ordersToShip[id];
-    if (!o) return;
-    pendingOrderId = o.id;
-    $('f-pickup').value = (me && (me.address || me.enseigne || me.name)) || '';
-    $('f-pickup-city').value = (me && me.city) || '';
-    $('f-pickup-zone').value = (me && (me.zone || me.city)) || '';
-    $('f-delivery').value = o.address || '';
-    $('f-delivery-city').value = o.clientCity || '';
-    $('f-delivery-zone').value = o.addressNotes || o.clientCity || '';
-    $('f-client').value = o.clientName || '';
-    $('f-phone').value = o.clientPhone || '';
-    $('f-items').value = o.service || '';
-    $('f-package').value = '1';
-    $('f-amount').value = o.total || 0;
-    $('f-notes').value = 'Commande #' + (o.orderNo || o.id);
-    showCreate();
   }
 
   function wsUrl() { var proto = location.protocol === 'https:' ? 'wss:' : 'ws:'; return proto + '//' + location.host + '/delivery-ws?token=' + encodeURIComponent(token); }
@@ -329,7 +291,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   function renderAll() {
     var list = Object.keys(myDeliveries).map(function (k) { return myDeliveries[k]; });
     list.sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
-    var active = list.filter(function (d) { return ['pending', 'available', 'dispatched', 'accepted', 'picked_up', 'en_route'].indexOf(d.status) >= 0; });
+    var active = list.filter(function (d) { return ['available', 'dispatched', 'accepted', 'picked_up', 'en_route'].indexOf(d.status) >= 0; });
     var history = list.filter(function (d) { return d.status === 'delivered' || d.status === 'cancelled'; });
 
     $('kpi-available').textContent = num(list.filter(function (d) { return d.status === 'available'; }).length);
@@ -338,6 +300,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     $('kpi-cancelled').textContent = num(list.filter(function (d) { return d.status === 'cancelled'; }).length);
     $('active-count').textContent = active.length + ' active(s)';
 
+    renderPending();
     $('active-body').innerHTML = active.length ? active.map(activeRow).join('') : emptyRow(6, 'Aucune livraison en cours.');
     $('history-body').innerHTML = history.length ? history.map(historyRow).join('') : emptyRow(6, 'Aucune livraison terminée.');
     lucide.createIcons();
@@ -363,11 +326,9 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   function activeRow(d) {
-    var canPublish = d.status === 'pending';
     var canDispatch = d.status === 'available';
-    var canCancel = d.status === 'pending' || d.status === 'available' || d.status === 'dispatched';
+    var canCancel = d.status === 'available' || d.status === 'dispatched';
     var actions = '';
-    if (canPublish) actions += '<button data-publish="' + esc(d.id) + '" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-accent)); color: rgb(var(--mgt-accent-foreground));"><i data-lucide="send" class="w-3.5 h-3.5"></i> Publier aux livreurs</button> ';
     if (canDispatch) actions += '<button data-assign="' + esc(d.id) + '" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-all hover:brightness-110" style="background-color: rgb(var(--mgt-primary)); color: rgb(var(--mgt-primary-foreground));">Assigner</button> ';
     if (canCancel) actions += '<button data-cancel="' + esc(d.id) + '" class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors" style="background-color: rgb(var(--mgt-error)/.1); color: rgb(var(--mgt-error));">Annuler</button>';
     if (!actions) actions = '<span class="text-xs" style="color: rgb(var(--mgt-muted-foreground));">—</span>';
@@ -428,7 +389,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
 
   // ===== Créer une livraison =====
   function showCreate() { $('create-card').classList.remove('hidden'); $('create-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  function hideCreate() { $('create-card').classList.add('hidden'); $('create-msg').classList.add('hidden'); pendingOrderId = null; }
+  function hideCreate() { $('create-card').classList.add('hidden'); $('create-msg').classList.add('hidden'); }
   function createDelivery() {
     var msgEl = $('create-msg');
     msgEl.classList.add('hidden');
@@ -437,7 +398,6 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     if (!pickup || !deliveryAddr) { msgEl.textContent = 'Adresse de ramassage et de livraison requises.'; msgEl.style.color = 'rgb(var(--mgt-error))'; msgEl.classList.remove('hidden'); return; }
     var itemsRaw = $('f-items').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     var payload = {
-      orderId: pendingOrderId || null,
       pickupAddress: pickup,
       pickupCity: $('f-pickup-city').value.trim(),
       pickupZone: $('f-pickup-zone').value.trim(),
@@ -462,15 +422,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
       if (res.ok && res.data.ok) {
         myDeliveries[res.data.delivery.id] = res.data.delivery;
         renderAll();
-        if (pendingOrderId) {
-          // Relie la commande à cette course : elle passe en « en-livraison »
-          // et disparaît de la liste « Commandes à livrer ».
-          apiPost('/api/orders/status', { id: pendingOrderId, status: 'en-livraison' }).then(loadOrders).catch(loadOrders);
-          pendingOrderId = null;
-          msgEl.textContent = 'Course publiée — la commande passe en livraison et les livreurs sont notifiés.';
-        } else {
-          msgEl.textContent = 'Course publiée — les livreurs en ligne sont notifiés.';
-        }
+        msgEl.textContent = 'Course publiée — les livreurs en ligne sont notifiés.';
         msgEl.style.color = 'rgb(var(--mgt-success))'; msgEl.classList.remove('hidden');
         ['f-pickup','f-pickup-city','f-pickup-zone','f-delivery','f-delivery-city','f-delivery-zone','f-client','f-phone','f-items','f-amount','f-subproduct','f-package','f-weight','f-volume','f-notes'].forEach(function (id) { $(id).value = ''; });
         setTimeout(hideCreate, 1600);
@@ -523,7 +475,7 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
   }
 
   // ===== Événements =====
-  $('btn-new').addEventListener('click', function () { pendingOrderId = null; showCreate(); });
+  $('btn-new').addEventListener('click', function () { showCreate(); });
   $('btn-close-form').addEventListener('click', hideCreate);
   $('btn-create').addEventListener('click', createDelivery);
   $('f-freight').addEventListener('change', onFreightChange);
@@ -535,12 +487,11 @@ html.dark { --mgt-background: 11 11 15; --mgt-foreground: 248 250 252; --mgt-car
     t = e.target.closest('[data-publish]'); if (t) { publishCourse(t.getAttribute('data-publish')); return; }
     t = e.target.closest('[data-assign]'); if (t) { openAssign(t.getAttribute('data-assign')); return; }
     t = e.target.closest('[data-pick-courier]'); if (t) { dispatchTo(t.getAttribute('data-pick-courier')); return; }
-    t = e.target.closest('[data-ship-order]'); if (t) { shipOrder(t.getAttribute('data-ship-order')); return; }
   });
 
   // ===== Démarrage =====
   if (!token) { redirectLogin(); }
-  else { loadMe().then(function () { return loadCatalog(); }).then(function () { return Promise.all([loadAll(), loadOrders()]); }).then(function () { connectWS(); }); }
+  else { loadMe().then(function () { return loadCatalog(); }).then(function () { return loadAll(); }).then(function () { connectWS(); }); }
 })();
 </script>
 </body>
