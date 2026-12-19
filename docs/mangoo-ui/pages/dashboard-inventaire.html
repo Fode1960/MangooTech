@@ -515,7 +515,7 @@ html.dark {
               <h2 class="h3">Mouvements de stock récents</h2>
               <p class="caption text-[rgb(var(--mgt-muted-foreground))] mt-1">Entrées et sorties des 7 derniers jours</p>
             </div>
-            <button class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[rgb(var(--mgt-border))] text-sm font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors">
+            <button id="btn-history" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[rgb(var(--mgt-border))] text-sm font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors">
               <i data-lucide="history" class="w-4 h-4"></i>
               Historique complet
             </button>
@@ -541,6 +541,7 @@ html.dark {
 
   var items = [];
   var movements = [];
+  var reapproOrders = [];
   var activeFilter = 'all';
   var activeCategory = 'all';
 
@@ -726,49 +727,53 @@ html.dark {
     if (window.lucide) lucide.createIcons();
   }
 
-  function renderAll() { renderKPIs(); renderCategoryBars(); renderTable(); renderMovements(); renderReapproOrders(); }
+  function renderAll() { renderKPIs(); refreshFilterCounts(); renderCategoryBars(); renderTable(); renderMovements(); renderReapproOrders(); }
 
   /* ---------- Actions ---------- */
   var SEED_COMMERCE = [];
 
-  var REAPPRO_SALON = [];
-  var REAPPRO_COMMERCE = [];
-
   function renderReapproOrders() {
     var el = document.getElementById('reappro-orders');
+    var countEl = document.getElementById('reappro-count');
     if (!el) return;
-    var data = domain === 'commerce' ? REAPPRO_COMMERCE : REAPPRO_SALON; if (!data.length) { el.innerHTML = '<div class="flex flex-col items-center justify-center py-12 text-center"><i data-lucide="boxes" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucune commande de réapprovisionnement</p></div>'; var countElEmpty = document.getElementById('reappro-count'); if (countElEmpty) countElEmpty.textContent = '0 commandes actives'; if (window.lucide) lucide.createIcons(); return; }
-    el.innerHTML = data.map(function (o) {
+    var active = reapproOrders.filter(function (o) { return o.status === 'en_cours'; });
+    if (countEl) countEl.textContent = active.length + ' commande' + (active.length > 1 ? 's' : '') + ' active' + (active.length > 1 ? 's' : '');
+    if (!active.length) {
+      el.innerHTML = '<div class="flex flex-col items-center justify-center py-12 text-center"><i data-lucide="boxes" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucune commande de réapprovisionnement en cours</p></div>';
+      if (window.lucide) lucide.createIcons();
+      return;
+    }
+    el.innerHTML = active.map(function (o) {
       var isLocal = o.source === 'local';
       return '<div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-[rgb(var(--mgt-border))]">' +
-        '<div class="flex items-center gap-3">' +
+        '<div class="flex items-center gap-3 min-w-0">' +
           '<div class="flex items-center justify-center w-10 h-10 rounded-lg ' + (isLocal ? 'bg-[rgb(var(--mgt-primary-50))]' : 'bg-[rgb(var(--mgt-accent-50))]') + '">' +
             '<i data-lucide="' + (isLocal ? 'store' : 'ship') + '" class="w-5 h-5 ' + (isLocal ? 'text-[rgb(var(--mgt-primary))]' : 'text-[rgb(var(--mgt-accent))]') + '"></i>' +
           '</div>' +
-          '<div>' +
-            '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + esc(o.id) + ' · ' + esc(o.label) + '</p>' +
-            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(o.supplier) + '</p>' +
+          '<div class="min-w-0">' +
+            '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + esc(o.itemName || o.label) + ' · +' + MI.formatNumber(o.quantity) + ' ' + esc(o.unit || 'unité(s)') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(o.supplier || '') + '</p>' +
           '</div>' +
         '</div>' +
         '<div class="flex items-center gap-3">' +
           '<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ' + (isLocal ? 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]' : 'bg-[rgb(var(--mgt-accent-50))] text-[rgb(var(--mgt-accent-700))]') + '">' + (isLocal ? 'Local' : 'International') + '</span>' +
-          '<span class="caption tabular-nums text-[rgb(var(--mgt-muted-foreground))]">' + esc(o.status) + '</span>' +
+          '<button type="button" data-reappro-act="recu" data-id="' + esc(o.id) + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[rgb(var(--mgt-primary))] text-white hover:bg-[rgb(var(--mgt-primary-700))] transition-colors"><i data-lucide="check" class="w-3.5 h-3.5"></i> Reçu</button>' +
         '</div>' +
       '</div>';
     }).join('');
-    var countEl = document.getElementById('reappro-count');
-    if (countEl) countEl.textContent = data.length + ' commandes actives';
     if (window.lucide) lucide.createIcons();
   }
 
   function reload() {
     return Promise.all([
       MI.api.list({ vendor: vendorId }),
-      MI.api.listMovements(vendorId)
+      MI.api.listMovements(vendorId),
+      MI.api.listReappro(vendorId)
     ]).then(function (res) {
       items = res[0] || [];
       if (!items.length && domain === 'commerce') items = SEED_COMMERCE;
       movements = res[1] || [];
+      reapproOrders = res[2] || [];
       renderAll();
     });
   }
@@ -914,12 +919,53 @@ html.dark {
       if (!itemIdSel) { toast('Choisissez un produit.'); return; }
       var quantity = Math.max(1, parseInt(get('quantity'), 10) || 1);
       var supplier = get('supplier') || 'Réapprovisionnement';
-      var source = get('source') === 'international' ? 'Import international' : 'Approvisionnement local';
-      MI.api.addMovement({ itemId: itemIdSel, type: 'entree', quantity: quantity, reason: supplier + ' · ' + source }).then(function () {
+      var sourceKey = get('source') === 'international' ? 'international' : 'local';
+      var sourceLabel = sourceKey === 'international' ? 'Import international' : 'Approvisionnement local';
+      var selItem = findItem(itemIdSel);
+      MI.api.addMovement({ itemId: itemIdSel, type: 'entree', quantity: quantity, reason: supplier + ' · ' + sourceLabel }).then(function () {
+        return MI.api.addReappro({
+          itemId: itemIdSel,
+          itemName: selItem ? selItem.name : '',
+          vendorId: vendorId,
+          vendorName: vendorName,
+          supplier: supplier,
+          source: sourceKey,
+          quantity: quantity,
+          unit: selItem ? selItem.unit : 'unité'
+        });
+      }).then(function () {
         closeModal(overlay);
         reload().then(function () { toast('Stock réapprovisionné (+' + quantity + ').'); });
       }).catch(function () { toast('Erreur lors du réapprovisionnement.'); });
     });
+  }
+
+  /* ---------- Réappro : statut + historique ---------- */
+  function markReapproRecu(id) {
+    MI.api.updateReappro(id, 'recu').then(function () {
+      reload().then(function () { toast('Commande marquée reçue.'); });
+    }).catch(function () { toast('Erreur lors de la mise à jour.'); });
+  }
+
+  function openHistory() {
+    var html;
+    if (!movements.length) {
+      html = '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">Aucun mouvement enregistré.</p>';
+    } else {
+      html = movements.map(function (m) {
+        var isIn = m.type === 'entree';
+        var sign = isIn ? '+' : '-';
+        var color = isIn ? 'rgb(var(--mgt-success))' : 'rgb(var(--mgt-error))';
+        return '<div class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[rgb(var(--mgt-border))]">' +
+          '<div class="min-w-0">' +
+            '<p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">' + (isIn ? 'Entrée' : 'Sortie') + ' - ' + esc(m.name) + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(m.time || '') + ' · ' + esc(m.reason || '') + '</p>' +
+          '</div>' +
+          '<span class="text-sm font-bold tabular-nums shrink-0" style="color:' + color + ';">' + sign + MI.formatNumber(m.quantity) + ' ' + esc(m.unit || 'unité(s)') + '</span>' +
+        '</div>';
+      }).join('');
+    }
+    modalShell('Historique des mouvements', html, 'Fermer', function (overlay) { closeModal(overlay); });
   }
 
   /* ---------- Bindings ---------- */
@@ -929,6 +975,21 @@ html.dark {
       var on = b.getAttribute('data-filter') === activeFilter;
       b.style.background = on ? 'rgb(var(--mgt-primary))' : 'rgb(var(--mgt-muted))';
       b.style.color = on ? 'rgb(var(--mgt-primary-foreground))' : 'rgb(var(--mgt-muted-foreground))';
+    });
+  }
+
+  function refreshFilterCounts() {
+    var counts = { all: items.length, alert: 0, rupture: 0, bas: 0 };
+    items.forEach(function (it) {
+      var st = MI.statusFor(it);
+      if (st.key === 'rupture') { counts.rupture++; counts.alert++; }
+      else if (st.key === 'bas') { counts.bas++; counts.alert++; }
+    });
+    var labels = { all: 'Toutes', alert: 'En alerte', rupture: 'Ruptures', bas: 'Stock bas' };
+    var btns = filterWrap ? filterWrap.querySelectorAll('[data-filter]') : [];
+    Array.prototype.forEach.call(btns, function (b) {
+      var key = b.getAttribute('data-filter');
+      b.innerHTML = labels[key] + ' <span style="opacity:0.65">(' + (counts[key] != null ? counts[key] : 0) + ')</span>';
     });
   }
 
@@ -978,6 +1039,18 @@ html.dark {
         openReappro(null, src);
       });
     });
+
+    var reapproOrdersEl = document.getElementById('reappro-orders');
+    if (reapproOrdersEl) reapproOrdersEl.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-reappro-act]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-reappro-act');
+      var id = b.getAttribute('data-id');
+      if (act === 'recu') markReapproRecu(id);
+    });
+
+    var btnHistory = document.getElementById('btn-history');
+    if (btnHistory) btnHistory.addEventListener('click', openHistory);
   }
 
   refreshFilterButtons();

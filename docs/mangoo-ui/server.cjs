@@ -1385,6 +1385,26 @@ function saveInventaireMouvements() {
   writeJsonAtomic('inventaire-mouvements.json', inventaireMouvements);
 }
 
+/* Commandes de réapprovisionnement (suivi des commandes passées aux
+ * fournisseurs : local / international, avec statut en_cours / recu / annule). */
+const REAPPRO_COMMANDES_FILE = path.join(DATA_DIR, 'reappro-commandes.json');
+let reapproCommandes = [];
+
+function loadReapproCommandes() {
+  try {
+    if (fs.existsSync(REAPPRO_COMMANDES_FILE)) {
+      const data = JSON.parse(fs.readFileSync(REAPPRO_COMMANDES_FILE, 'utf8'));
+      if (Array.isArray(data)) { reapproCommandes = data; console.log('[Inventaire] commandes de réappro chargées :', reapproCommandes.length); return; }
+    }
+  } catch (e) { console.error('[Inventaire] commandes de réappro illisibles, réinitialisation :', e.message); }
+  reapproCommandes = [];
+  saveReapproCommandes();
+}
+
+function saveReapproCommandes() {
+  writeJsonAtomic('reappro-commandes.json', reapproCommandes);
+}
+
 /* ------------------------------------------------------------------ *
  *  État Galerie (photos du prestataire, portfolio & avant/après)
  *  Persistance simple : data/galerie.json.
@@ -6953,6 +6973,60 @@ function handleHttp(req, res) {
     res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
     return;
   }
+  if (urlPath === '/inventaire/reappro') {
+    if (req.method === 'GET') {
+      const vendor = queryParam(req, 'vendor');
+      let list = reapproCommandes;
+      if (vendor) { const vcanon = canonicalRoutingId(vendor); list = list.filter(function (o) { return canonicalRoutingId(o.vendorId) === vcanon; }); }
+      list = list.slice().sort(function (a, b) { return String(b.createdAt || '').localeCompare(String(a.createdAt || '')); });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ commandes: list }));
+      return;
+    }
+    if (req.method === 'POST') {
+      readJsonBody(req, function (err, body) {
+        if (err) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+        if (!body || typeof body !== 'object') {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'données manquantes' }));
+          return;
+        }
+        // Mise à jour du statut d'une commande existante (reçue / annulée).
+        if (body.id && body.status) {
+          const idx = reapproCommandes.findIndex(function (o) { return o.id === body.id; });
+          if (idx < 0) { res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: 'commande introuvable' })); return; }
+          reapproCommandes[idx].status = String(body.status);
+          saveReapproCommandes();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, commande: reapproCommandes[idx] }));
+          return;
+        }
+        const item = inventaire.find(function (x) { return x.id === body.itemId; }) || null;
+        const commande = {
+          id: body.id || rand(),
+          vendorId: String(body.vendorId || (item ? item.vendorId : '')),
+          vendorName: String(body.vendorName || ''),
+          itemId: item ? item.id : String(body.itemId || ''),
+          itemName: item ? item.name : String(body.itemName || 'Produit'),
+          supplier: String(body.supplier || ''),
+          source: body.source === 'international' ? 'international' : 'local',
+          quantity: Math.max(1, parseInt(body.quantity, 10) || 1),
+          unit: item ? item.unit : String(body.unit || 'unité'),
+          status: 'en_cours',
+          createdAt: new Date().toISOString()
+        };
+        reapproCommandes.unshift(commande);
+        if (reapproCommandes.length > 500) reapproCommandes.pop();
+        saveReapproCommandes();
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, commande: commande }));
+      });
+      return;
+    }
+    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
+    return;
+  }
   if (urlPath === '/inventaire') {
     if (req.method === 'GET') {
       const vendor = queryParam(req, 'vendor');
@@ -10966,6 +11040,7 @@ loadPrestations();
 loadCatalogue();
 loadInventaire();
 loadInventaireMouvements();
+loadReapproCommandes();
 loadGalerie();
 loadBoosters();
 loadBoosterStats();

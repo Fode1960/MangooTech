@@ -140,6 +140,39 @@
     });
   }
 
+  function listReappro(vendor) {
+    var url = apiBase() + '/reappro';
+    if (vendor) url += '?vendor=' + encodeURIComponent(vendor);
+    return fetch(url, { headers: { 'Accept': 'application/json' } }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      return (d && Array.isArray(d.commandes)) ? d.commandes : [];
+    });
+  }
+
+  function addReappro(order) {
+    return fetch(apiBase() + '/reappro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order)
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function updateReappro(id, status) {
+    return fetch(apiBase() + '/reappro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, status: status })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
   global.MangooInventory = {
     CATEGORIES: CATEGORIES,
     categoriesFor: categoriesFor,
@@ -156,7 +189,10 @@
       save: save,
       remove: remove,
       listMovements: listMovements,
-      addMovement: addMovement
+      addMovement: addMovement,
+      listReappro: listReappro,
+      addReappro: addReappro,
+      updateReappro: updateReappro
     }
   };
 })(window);
