@@ -1385,6 +1385,52 @@ function saveInventaireMouvements() {
   writeJsonAtomic('inventaire-mouvements.json', inventaireMouvements);
 }
 
+// Vue « inventaire » d'un produit du Catalogue : le stock du Catalogue est la
+// source unique. Les champs propres à l'inventaire (seuil, fournisseur, coût
+// d'achat) sont persistés sur le produit du Catalogue et ré-exposés ici sous
+// les noms attendus par le module Inventaire.
+function inventoryViewOf(p) {
+  if (!p) return p;
+  const out = Object.assign({}, p);
+  out.threshold = Number(p.threshold) || 0;
+  out.supplier = String(p.supplier || '');
+  out.costPrice = Number(p.costPrice) || 0;
+  out.salePrice = Number(p.price) || 0;
+  return out;
+}
+
+// Migration à chaud : les références historiques d'Inventaire (créées avant la
+// liaison avec le Catalogue) sont importées comme produits du Catalogue afin
+// de ne rien perdre. À partir de là, inventaire.json n'est plus utilisé comme
+// source : le Catalogue devient la seule référence de stock.
+function linkInventaireToCatalogue() {
+  let imported = 0;
+  inventaire.forEach(function (inv) {
+    if (!inv || !inv.id) return;
+    if (catalogue.some(function (c) { return c.id === inv.id; })) return;
+    const p = {
+      id: inv.id,
+      name: String(inv.name || '').trim(),
+      description: '',
+      price: Number(inv.salePrice) || 0,
+      stock: Number(inv.stock) || 0,
+      unit: String(inv.unit || 'unité'),
+      category: String(inv.category || 'accessoires'),
+      available: (Number(inv.stock) || 0) > 0,
+      image: '',
+      vendorId: String(inv.vendorId || ''),
+      vendorName: String(inv.vendorName || ''),
+      threshold: Number(inv.threshold) || 0,
+      supplier: String(inv.supplier || ''),
+      costPrice: Number(inv.costPrice) || 0
+    };
+    ensureProductFloor(p);
+    catalogue.push(p);
+    imported++;
+  });
+  if (imported) { saveCatalogue(); console.log('[Inventaire] références importées vers le Catalogue :', imported); }
+}
+
 /* Commandes de réapprovisionnement (suivi des commandes passées aux
  * fournisseurs : local / international, avec statut en_cours / recu / annule). */
 const REAPPRO_COMMANDES_FILE = path.join(DATA_DIR, 'reappro-commandes.json');
@@ -6942,7 +6988,7 @@ function handleHttp(req, res) {
         }
         const type = body.type === 'sortie' ? 'sortie' : 'entree';
         const quantity = Math.max(1, parseInt(body.quantity, 10) || 1);
-        const item = inventaire.find(function (x) { return x.id === body.itemId; }) || null;
+        const item = catalogue.find(function (x) { return x.id === body.itemId; }) || null;
         const name = item ? item.name : String(body.name || 'Produit');
         const movement = {
           id: body.id || rand(),
@@ -6951,15 +6997,17 @@ function handleHttp(req, res) {
           name: name,
           type: type,
           quantity: quantity,
+          unit: item ? item.unit : String(body.unit || 'unité'),
           reason: String(body.reason || (type === 'entree' ? 'Réapprovisionnement' : 'Sortie de stock')),
           time: 'À l\'instant'
         };
-        // Ajuste le stock correspondant et met à jour la disponibilité.
+        // Ajuste le stock du produit du Catalogue (source unique) et met à jour
+        // sa disponibilité.
         if (item) {
           if (type === 'entree') item.stock = (Number(item.stock) || 0) + quantity;
           else item.stock = Math.max(0, (Number(item.stock) || 0) - quantity);
           item.available = item.stock > 0;
-          saveInventaire();
+          saveCatalogue();
         }
         inventaireMouvements.unshift(movement);
         if (inventaireMouvements.length > 200) inventaireMouvements.pop();
@@ -7001,7 +7049,7 @@ function handleHttp(req, res) {
           res.end(JSON.stringify({ ok: true, commande: reapproCommandes[idx] }));
           return;
         }
-        const item = inventaire.find(function (x) { return x.id === body.itemId; }) || null;
+        const item = catalogue.find(function (x) { return x.id === body.itemId; }) || null;
         const commande = {
           id: body.id || rand(),
           vendorId: String(body.vendorId || (item ? item.vendorId : '')),
@@ -7031,11 +7079,12 @@ function handleHttp(req, res) {
     if (req.method === 'GET') {
       const vendor = queryParam(req, 'vendor');
       const category = queryParam(req, 'category');
-      let list = inventaire;
+      let list = catalogue;
       if (vendor) { const vcanon = canonicalRoutingId(vendor); list = list.filter(function (p) { return canonicalRoutingId(p.vendorId) === vcanon || p.vendorName === vendor; }); }
+      else list = list.filter(function (p) { return !isDemoVendor(p.vendorId); });
       if (category && category !== 'all') list = list.filter(function (p) { return p.category === category; });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ inventaire: list }));
+      res.end(JSON.stringify({ inventaire: list.map(inventoryViewOf) }));
       return;
     }
     if (req.method === 'POST') {
@@ -7046,37 +7095,49 @@ function handleHttp(req, res) {
           res.end(JSON.stringify({ ok: false, error: 'nom manquant' }));
           return;
         }
+        // Source unique = Catalogue : une référence d'Inventaire est un produit
+        // du Catalogue (le prix de vente de l'Inventaire = prix du Catalogue).
+        const existing = body.id ? catalogue.find(function (x) { return x.id === body.id; }) : null;
+        const stock = Math.max(0, Number(body.stock) || 0);
         const p = {
           name: String(body.name || '').trim(),
-          category: String(body.category || 'accessoires'),
-          stock: Math.max(0, Number(body.stock) || 0),
+          description: existing ? String(existing.description || '') : String(body.description || '').trim(),
+          price: body.salePrice != null ? (Number(body.salePrice) || 0) : (existing ? Number(existing.price) || 0 : 0),
+          stock: stock,
+          unit: String(body.unit || (existing ? existing.unit : 'unité')),
+          category: String(body.category || (existing ? existing.category : 'accessoires')),
+          available: stock > 0,
+          image: existing ? String(existing.image || '') : String(body.image || ''),
+          vendorId: String(body.vendorId || (existing ? existing.vendorId : '')),
+          vendorName: String(body.vendorName || (existing ? existing.vendorName : '')),
           threshold: Math.max(0, Number(body.threshold) || 0),
-          unit: String(body.unit || 'unité'),
-          costPrice: Number(body.costPrice) || 0,
-          salePrice: Number(body.salePrice) || 0,
           supplier: String(body.supplier || ''),
-          available: body.stock > 0,
-          vendorId: String(body.vendorId || ''),
-          vendorName: String(body.vendorName || '')
+          costPrice: Number(body.costPrice) || 0
         };
+        if (existing) { p.floorPrice = existing.floorPrice; p.negotiable = existing.negotiable; }
+        if (body.floorPrice != null && Number(body.floorPrice) > 0) p.floorPrice = Math.round(Number(body.floorPrice));
+        if (typeof body.negotiable === 'boolean') p.negotiable = body.negotiable;
+        let saved;
         if (body.id) {
-          const idx = inventaire.findIndex(function (x) { return x.id === body.id; });
-          if (idx >= 0) { inventaire[idx] = Object.assign({}, inventaire[idx], p, { id: body.id }); }
-          else { p.id = String(body.id); inventaire.push(p); }
+          const idx = catalogue.findIndex(function (x) { return x.id === body.id; });
+          if (idx >= 0) { catalogue[idx] = Object.assign({}, catalogue[idx], p, { id: body.id }); ensureProductFloor(catalogue[idx]); saved = catalogue[idx]; }
+          else { p.id = String(body.id); ensureProductFloor(p); catalogue.push(p); saved = p; }
         } else {
           p.id = rand();
-          inventaire.push(p);
+          ensureProductFloor(p);
+          catalogue.push(p);
+          saved = p;
         }
-        saveInventaire();
+        saveCatalogue();
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: true, item: p }));
+        res.end(JSON.stringify({ ok: true, item: inventoryViewOf(saved) }));
       });
       return;
     }
     if (req.method === 'DELETE') {
       const id = queryParam(req, 'id');
-      inventaire = inventaire.filter(function (p) { return p.id !== id; });
-      saveInventaire();
+      catalogue = catalogue.filter(function (p) { return p.id !== id; });
+      saveCatalogue();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
       return;
@@ -11039,6 +11100,7 @@ ensureDataDir();
 loadPrestations();
 loadCatalogue();
 loadInventaire();
+linkInventaireToCatalogue();
 loadInventaireMouvements();
 loadReapproCommandes();
 loadGalerie();
