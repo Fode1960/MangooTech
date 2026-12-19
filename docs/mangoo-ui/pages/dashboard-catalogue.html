@@ -912,7 +912,8 @@ html.dark {
     var listed = Math.round(Number(product.price) || 0);
     var curNego = negotiableOf(product);
     var curFloor = floorOf(product);
-    if (curFloor == null) curFloor = Math.round((listed * 0.85) / 100) * 100;
+    if (curFloor == null) curFloor = Math.round((listed * 85) / 100);
+    var curPct = listed > 0 ? Math.round((curFloor / listed) * 100) : 85;
 
     var overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,23,42,.5);';
@@ -931,9 +932,17 @@ html.dark {
           '<input data-field="negotiable" type="checkbox" ' + (curNego ? 'checked' : '') + ' style="width:16px;height:16px;accent-color:rgb(var(--mgt-primary));">' +
           'Autoriser la négociation sur ce produit' +
         '</label>' +
-        '<label style="display:block;margin-top:16px;font-size:13px;font-weight:500;color:rgb(var(--mgt-foreground));">Prix plancher (FCFA)</label>' +
-        '<input data-field="floor" type="number" min="1" value="' + curFloor + '" style="width:100%;box-sizing:border-box;padding:9px 12px;margin-top:6px;border:1px solid rgb(var(--mgt-border));border-radius:8px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;">' +
-        '<p style="margin-top:6px;font-size:12px;color:rgb(var(--mgt-muted-foreground));">Conseillé : 85% du prix affiché = ' + Math.round((listed * 0.85) / 100 * 100).toLocaleString('fr-FR') + ' FCFA</p>' +
+        '<div style="display:flex;gap:12px;margin-top:16px;">' +
+          '<div style="flex:1;">' +
+            '<label style="display:block;font-size:13px;font-weight:500;color:rgb(var(--mgt-foreground));">Pourcentage du prix affiché (%)</label>' +
+            '<input data-field="percent" type="number" min="1" max="100" value="' + curPct + '" style="width:100%;box-sizing:border-box;padding:9px 12px;margin-top:6px;border:1px solid rgb(var(--mgt-border));border-radius:8px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;">' +
+          '</div>' +
+          '<div style="flex:1;">' +
+            '<label style="display:block;font-size:13px;font-weight:500;color:rgb(var(--mgt-foreground));">Prix plancher (FCFA)</label>' +
+            '<input data-field="floor" type="number" min="1" value="' + curFloor + '" style="width:100%;box-sizing:border-box;padding:9px 12px;margin-top:6px;border:1px solid rgb(var(--mgt-border));border-radius:8px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;">' +
+          '</div>' +
+        '</div>' +
+        '<p data-hint style="margin-top:8px;font-size:12px;color:rgb(var(--mgt-muted-foreground));line-height:1.5;"></p>' +
         '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:24px;">' +
           '<button type="button" data-cancel style="padding:9px 16px;border-radius:8px;border:1px solid rgb(var(--mgt-border));background:rgb(var(--mgt-card));color:rgb(var(--mgt-muted-foreground));font-size:14px;font-weight:500;cursor:pointer;">Annuler</button>' +
           '<button type="button" data-save style="padding:9px 16px;border-radius:8px;border:none;background:rgb(var(--mgt-accent));color:rgb(var(--mgt-accent-foreground));font-size:14px;font-weight:600;cursor:pointer;">Enregistrer</button>' +
@@ -946,6 +955,31 @@ html.dark {
     overlay.addEventListener('click', function(e){ if (e.target === overlay) close(); });
     overlay.querySelector('[data-close]').addEventListener('click', close);
     overlay.querySelector('[data-cancel]').addEventListener('click', close);
+
+    var floorInput = overlay.querySelector('[data-field="floor"]');
+    var pctInput = overlay.querySelector('[data-field="percent"]');
+    var hintEl = overlay.querySelector('[data-hint]');
+    function refreshHint() {
+      var f = Math.round(Number(floorInput.value) || 0);
+      var p = listed > 0 ? Math.round((f / listed) * 100) : 0;
+      hintEl.innerHTML = 'Ce plancher = <b style="color:rgb(var(--mgt-foreground));">' + p + ' %</b> du prix affiché · conseillé : 85 % = ' + Math.round((listed * 85) / 100).toLocaleString('fr-FR') + ' FCFA';
+    }
+    pctInput.addEventListener('input', function () {
+      var p = Number(pctInput.value);
+      if (!isNaN(p) && p >= 0) {
+        floorInput.value = Math.round((listed * p) / 100);
+      }
+      refreshHint();
+    });
+    floorInput.addEventListener('input', function () {
+      var f = Math.round(Number(floorInput.value) || 0);
+      if (listed > 0 && f >= 0) {
+        pctInput.value = Math.round((f / listed) * 100);
+      }
+      refreshHint();
+    });
+    refreshHint();
+
     overlay.querySelector('[data-save]').addEventListener('click', function () {
       if (!window.MangooNegotiation || typeof window.MangooNegotiation.floor !== 'function') {
         showToast('Module de négociation indisponible.');
