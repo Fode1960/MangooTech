@@ -9452,7 +9452,19 @@ function handleHttp(req, res) {
     if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée ou invalide.' })); return; }
     const w = walletFor(user.id);
     const key = routingIdForUser(user) || user.id;
-    const mine = transactions.filter(function (t) { return canonicalRoutingId(t.userId) === key; }).slice(0, 50);
+    const mine = transactions.filter(function (t) { return canonicalRoutingId(t.userId) === key; }).slice(0, 50).map(function (t) {
+      // Un règlement boutique dont la commande a été annulée ne doit plus compter
+      // comme un revenu (le séquestre est neutralisé par ledgerBreakdown). On le
+      // marque « voided » pour que le dashboard Finances l'exclue des KPI et du
+      // graphique, sans le supprimer de l'historique.
+      if (t && t.kind === 'boutique-order-settlement') {
+        const o = boutiqueOrderForId(String((t.meta && t.meta.orderId) || t.reference || ''));
+        if (o && String(o.status || '').toLowerCase() === 'annulee') {
+          return Object.assign({}, t, { voided: true });
+        }
+      }
+      return t;
+    });
     const breakdown = ledgerBreakdown(key);
     res.writeHead(200, JSON_HEADERS);
     res.end(JSON.stringify({ ok: true, wallet: w, net: breakdown.net, available: breakdown.available, pending: breakdown.pending, withdrawn: breakdown.withdrawn, transactions: mine, devise: DEVISE }));

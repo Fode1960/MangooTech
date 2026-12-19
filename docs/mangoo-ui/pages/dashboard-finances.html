@@ -1223,6 +1223,7 @@ html.dark {
     var monthRevenue = 0, monthCommission = 0, payouts = 0, pending = 0;
     (txns || []).forEach(function (t) {
       if (!t) return;
+      if (t.voided) return; // commande annulée : exclue du revenu et des commissions
       var amt = Number(t.amount) || 0;
       var total = Number(t.total) || amt;
       var fee = Number(t.feeAmount) || 0;
@@ -1256,6 +1257,7 @@ html.dark {
       for (i = 0; i < 12; i++) buckets.push({ label: m0[i], value: 0 });
       (txns || []).forEach(function (t) {
         if (!isCreditKind(t)) return;
+        if (t.voided) return; // commande annulée : exclue du graphique
         var d = t.paidAt || t.createdAt;
         if (!d) return;
         var dt = new Date(d);
@@ -1266,6 +1268,7 @@ html.dark {
       for (i = 1; i <= dim; i++) buckets.push({ label: String(i), value: 0 });
       (txns || []).forEach(function (t) {
         if (!isCreditKind(t)) return;
+        if (t.voided) return; // commande annulée : exclue du graphique
         var d = t.paidAt || t.createdAt;
         if (!d) return;
         var dt = new Date(d);
