@@ -527,6 +527,7 @@ html.dark {
       // Remplit les catégories avec le leaderboard calculé par le serveur, puis
       // ré-applique la catégorie sélectionnée (position + liste + hero).
       function setLeaderboard(data) {
+        var myBucket = null;
         Object.keys(CATEGORIES).forEach(function (key) {
           var cat = data && data[key];
           if (!cat) return;
@@ -534,9 +535,15 @@ html.dark {
           CATEGORIES[key].position = Number(cat.position) || 0;
           CATEGORIES[key].entries = Array.isArray(cat.entries) ? cat.entries : [];
           CATEGORIES[key].trend = CATEGORIES[key].position ? ('#' + CATEGORIES[key].position + ' / ' + CATEGORIES[key].total) : '';
+          // La catégorie où le vendeur courant est présent (position > 0) est
+          // retenue pour être sélectionnée par défaut : on évite d'afficher un
+          // hero vide (« 0 / 0 ») quand la catégorie par défaut ne contient pas
+          // ce vendeur (ex. une boutique sur « Beauté & Soins »).
+          if (!myBucket && CATEGORIES[key].position) myBucket = key;
         });
         var sel = document.getElementById('classement-category');
-        applyCategory((sel && sel.value) || 'beaute');
+        if (sel && myBucket) sel.value = myBucket;
+        applyCategory((sel && sel.value) || myBucket || 'beaute');
       }
 
       var sel = document.getElementById('classement-category');
