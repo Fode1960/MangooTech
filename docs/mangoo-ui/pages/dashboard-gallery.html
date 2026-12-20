@@ -567,6 +567,8 @@ html.dark {
     <script>lucide.createIcons();</script>
     <script src="../assets/mangoo-demo-sandbox.js"></script><script src="../assets/mangoo-vendor.js"></script>
     <script src="../assets/mangoo-gallery.js"></script>
+    <script src="../assets/mangoo-prestations.js"></script>
+    <script src="../assets/mangoo-catalogue.js"></script>
 <script>
 
 (function () {
@@ -585,6 +587,11 @@ html.dark {
   var sortMode = 'recent';
   var visibleCount = 8;
   var PAGE_SIZE = 8;
+
+  // Lien Galerie ↔ Prestations (salons/prestataires) ou ↔ Catalogue (boutiques).
+  // Source unique : on stocke l'id de l'entité liée, le nom est résolu côté source.
+  var linkOptions = [];      // [{ id, name }] prestations ou produits
+  var linkType = 'prestation'; // 'prestation' (beauté) | 'produit' (commerce)
 
   var grid = document.getElementById('gallery-grid');
   var beforeAfter = document.getElementById('gallery-before-after');
@@ -608,6 +615,20 @@ html.dark {
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function fold(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  // Nom + icône de l'entité liée (prestation ou produit), ou null si aucun lien.
+  function linkInfo(p) {
+    if (p.prestationId && p.prestationName) return { icon: 'briefcase', text: p.prestationName };
+    if (p.produitId && p.produitName) return { icon: 'package', text: p.produitName };
+    return null;
+  }
 
   function currentTerm() {
     var t = '';
@@ -659,6 +680,8 @@ html.dark {
     var list = photos.filter(function (p) { return p.type === 'avant-apres'; }).slice(0, 3);
     if (!list.length) { beforeAfter.innerHTML = ''; return; }
     beforeAfter.innerHTML = list.map(function (p) {
+      var link = linkInfo(p);
+      var linkLine = link ? '<p class="caption text-[rgb(var(--mgt-primary-600))] mt-1 truncate"><i data-lucide="' + esc(link.icon) + '" class="w-3 h-3 inline-block mr-1 -mt-0.5"></i>' + esc(link.text) + '</p>' : '';
       return '<div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl overflow-hidden shadow-[var(--mgt-shadow-sm)]">' +
         '<div class="relative h-48 overflow-hidden">' +
           (p.image
@@ -670,6 +693,7 @@ html.dark {
         '<div class="p-4">' +
           '<h3 class="text-base font-semibold text-[rgb(var(--mgt-foreground))]">' + esc(p.name) + '</h3>' +
           '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">Par ' + esc(p.author) + ' · ' + esc(p.date) + '</p>' +
+          linkLine +
           '<div class="flex items-center gap-4 mt-3 text-xs text-[rgb(var(--mgt-muted-foreground))]">' +
             '<span class="inline-flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i> ' + MG.formatNumber(p.views) + '</span>' +
             '<span class="inline-flex items-center gap-1"><i data-lucide="heart" class="w-3.5 h-3.5"></i> ' + MG.formatNumber(p.likes) + '</span>' +
@@ -691,6 +715,11 @@ html.dark {
         var star = p.featured
           ? '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Retirer des photos en avant" class="absolute top-2 right-2 text-yellow-300 drop-shadow"><i data-lucide="star" class="w-4 h-4 fill-current"></i></button>'
           : '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Mettre en avant" class="absolute top-2 right-2 text-white/70 hover:text-white drop-shadow"><i data-lucide="star" class="w-4 h-4"></i></button>';
+        var link = linkInfo(p);
+        var linkLine = link
+          ? '<p class="mt-0.5 text-[11px] text-[rgb(var(--mgt-primary-600))] truncate"><i data-lucide="' + esc(link.icon) + '" class="w-3 h-3 inline-block mr-1 -mt-0.5"></i>' + esc(link.text) + '</p>'
+          : '';
+        var dateLine = p.createdAt ? '<p class="mt-1 text-[10px] text-[rgb(var(--mgt-muted-foreground))]">Ajoutée le ' + fmtDate(p.createdAt) + '</p>' : '';
         return '<div class="group bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl overflow-hidden shadow-[var(--mgt-shadow-sm)] hover:shadow-[var(--mgt-shadow-md)] transition-shadow">' +
           '<div class="relative h-40 overflow-hidden">' +
             (p.image
@@ -699,14 +728,17 @@ html.dark {
             '<div class="absolute inset-0 flex items-center justify-center text-white/80 opacity-0 group-hover:opacity-100 transition-opacity"><i data-lucide="' + esc(MG.categoryIcon(p.category)) + '" class="w-8 h-8"></i></div>' +
             '<span class="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/40 text-white backdrop-blur">' + esc(MG.categoryLabel(p.category)) + '</span>' +
             star +
+            '<button type="button" data-act="edit" data-id="' + esc(p.id) + '" title="Modifier" class="absolute bottom-2 right-11 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
             '<button type="button" data-act="del" data-id="' + esc(p.id) + '" title="Supprimer" class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
           '</div>' +
           '<div class="p-3">' +
             '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + esc(p.name) + '</p>' +
+            linkLine +
             '<div class="flex items-center gap-3 mt-1 text-[11px] text-[rgb(var(--mgt-muted-foreground))]">' +
               '<span class="inline-flex items-center gap-1"><i data-lucide="eye" class="w-3 h-3"></i> ' + MG.formatNumber(p.views) + '</span>' +
               '<span class="inline-flex items-center gap-1"><i data-lucide="heart" class="w-3 h-3"></i> ' + MG.formatNumber(p.likes) + '</span>' +
             '</div>' +
+            dateLine +
           '</div>' +
         '</div>';
       }).join('');
@@ -787,6 +819,13 @@ html.dark {
       .catch(function () { toast('Erreur lors de la mise à jour.'); });
   }
 
+  function editPhoto(id) {
+    var p = null;
+    for (var i = 0; i < photos.length; i++) if (photos[i].id === id) p = photos[i];
+    if (!p) return;
+    loadLinkOptions().then(function () { openModal(p); });
+  }
+
   // Lit un fichier image, le redimensionne (max 1200 px, ratio conservé) et le
   // renvoie en data URL JPEG. Évite les visuels trop lourds ou trop petits, et
   // garantit un affichage cohérent dans la grille (object-fit: cover).
@@ -820,6 +859,131 @@ html.dark {
     reader.readAsDataURL(file);
   }
 
+  // Charge la liste des entités liables selon le profil du vendeur :
+  // - prestataire / salon (beauté)  → prestations
+  // - boutique / vendeur (commerce) → produits du catalogue
+  function loadLinkOptions() {
+    var done = function (opts) { linkOptions = opts || []; };
+    if (group === 'commerce') {
+      linkType = 'produit';
+      if (!window.MangooCatalogue) { done([]); return Promise.resolve(); }
+      return MangooCatalogue.api.list({ vendor: vendorId }).then(function (list) {
+        done((list || []).map(function (x) { return { id: x.id, name: x.name }; }));
+      }).catch(function () { done([]); });
+    }
+    linkType = 'prestation';
+    if (!window.MangooPrestations) { done([]); return Promise.resolve(); }
+    return MangooPrestations.api.list(vendorId).then(function (list) {
+      done((list || []).map(function (x) { return { id: x.id, name: x.name }; }));
+    }).catch(function () { done([]); });
+  }
+
+  function closeModal() {
+    var m = document.getElementById('gallery-modal');
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+
+  function linkFieldLabel() { return linkType === 'produit' ? 'Produit lié' : 'Prestation liée'; }
+
+  function openModal(photo) {
+    photo = photo || {};
+    closeModal();
+
+    var isEdit = !!photo.id;
+    var imgSrc = photo.image || '';
+    var catOpts = vendorCategories.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === photo.category ? ' selected' : '') + '>' + esc(c.label) + '</option>';
+    }).join('');
+
+    var typeRow = group === 'beauty'
+      ? '<div><label class="block caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Type</label><select id="gm-type" class="w-full px-3 py-2 text-sm border border-[rgb(var(--mgt-border))] rounded-lg bg-[rgb(var(--mgt-background))] text-[rgb(var(--mgt-foreground))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)]"><option value="photo">Photo</option><option value="avant-apres"' + (photo.type === 'avant-apres' ? ' selected' : '') + '>Avant / Après</option></select></div>'
+      : '';
+
+    var currentLinkId = linkType === 'produit' ? photo.produitId : photo.prestationId;
+    var linkOpts = '<option value="">Aucun</option>' + linkOptions.map(function (o) {
+      return '<option value="' + esc(o.id) + '"' + (o.id === currentLinkId ? ' selected' : '') + '>' + esc(o.name) + '</option>';
+    }).join('');
+
+    var overlay = document.createElement('div');
+    overlay.id = 'gallery-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
+    overlay.innerHTML =
+      '<div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-2xl shadow-[var(--mgt-shadow-lg)] w-full max-w-md max-h-[92vh] overflow-y-auto" role="dialog" aria-modal="true">' +
+        '<div class="p-5 space-y-4">' +
+          '<div class="flex items-center justify-between">' +
+            '<h3 class="h3">' + (isEdit ? 'Modifier la photo' : 'Ajouter une photo') + '</h3>' +
+            '<button type="button" id="gm-close" class="p-1.5 rounded-lg hover:bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-muted-foreground))]"><i data-lucide="x" class="w-4 h-4"></i></button>' +
+          '</div>' +
+          '<div class="relative h-40 rounded-xl overflow-hidden bg-[rgb(var(--mgt-muted))]">' +
+            (imgSrc ? '<img src="' + esc(imgSrc) + '" class="absolute inset-0 w-full h-full object-cover">' : '<div class="absolute inset-0 flex items-center justify-center text-[rgb(var(--mgt-muted-foreground))]"><i data-lucide="image" class="w-8 h-8"></i></div>') +
+          '</div>' +
+          '<div><label class="block caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Nom</label><input id="gm-name" type="text" value="' + esc(photo.name) + '" class="w-full px-3 py-2 text-sm border border-[rgb(var(--mgt-border))] rounded-lg bg-[rgb(var(--mgt-background))] text-[rgb(var(--mgt-foreground))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)]"></div>' +
+          '<div class="grid grid-cols-1 gap-4">' +
+            '<div><label class="block caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Catégorie</label><select id="gm-category" class="w-full px-3 py-2 text-sm border border-[rgb(var(--mgt-border))] rounded-lg bg-[rgb(var(--mgt-background))] text-[rgb(var(--mgt-foreground))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)]">' + catOpts + '</select></div>' +
+            typeRow +
+            '<div><label class="block caption text-[rgb(var(--mgt-muted-foreground))] mb-1">' + esc(linkFieldLabel()) + '</label><select id="gm-link" class="w-full px-3 py-2 text-sm border border-[rgb(var(--mgt-border))] rounded-lg bg-[rgb(var(--mgt-background))] text-[rgb(var(--mgt-foreground))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)]">' + linkOpts + '</select></div>' +
+          '</div>' +
+          '<label class="flex items-center gap-2 text-sm text-[rgb(var(--mgt-foreground))] cursor-pointer"><input id="gm-featured" type="checkbox"' + (photo.featured ? ' checked' : '') + ' class="w-4 h-4 rounded border-[rgb(var(--mgt-border))]"> Mettre en avant</label>' +
+          '<div class="flex items-center justify-end gap-3 pt-1">' +
+            '<button type="button" id="gm-cancel" class="px-4 py-2 rounded-lg border border-[rgb(var(--mgt-border))] text-sm font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))]">Annuler</button>' +
+            '<button type="button" id="gm-save" class="px-5 py-2 rounded-lg bg-[rgb(var(--mgt-accent))] text-white text-sm font-semibold hover:bg-[rgb(var(--mgt-accent-600))]">Enregistrer</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    var nameEl = document.getElementById('gm-name');
+    var catEl = document.getElementById('gm-category');
+    var typeEl = document.getElementById('gm-type');
+    var linkEl = document.getElementById('gm-link');
+    var featEl = document.getElementById('gm-featured');
+    var saveEl = document.getElementById('gm-save');
+
+    function collect() {
+      var linkId = linkEl ? linkEl.value : '';
+      var linkName = '';
+      for (var i = 0; i < linkOptions.length; i++) if (linkOptions[i].id === linkId) linkName = linkOptions[i].name;
+      var payload = {
+        name: (nameEl.value || '').trim() || 'Photo sans titre',
+        category: catEl.value || (vendorCategories.length ? vendorCategories[0].id : 'mode'),
+        type: typeEl ? typeEl.value : (photo.type || 'photo'),
+        featured: !!featEl.checked,
+        author: photo.author || vendorName,
+        vendorId: photo.vendorId || vendorId,
+        vendorName: photo.vendorName || vendorName,
+        image: photo.image || '',
+        views: Number(photo.views) || 0,
+        likes: Number(photo.likes) || 0,
+        date: photo.date || 'À l\'instant'
+      };
+      if (photo.id) payload.id = photo.id;
+      if (linkType === 'produit') {
+        payload.produitId = linkId; payload.produitName = linkName;
+        payload.prestationId = ''; payload.prestationName = '';
+      } else {
+        payload.prestationId = linkId; payload.prestationName = linkName;
+        payload.produitId = ''; payload.produitName = '';
+      }
+      return payload;
+    }
+
+    saveEl.addEventListener('click', function () {
+      var payload = collect();
+      saveEl.disabled = true;
+      MG.api.save(payload).then(function () { closeModal(); return reload(); })
+        .then(function () { toast(isEdit ? 'Photo modifiée.' : 'Photo ajoutée.'); })
+        .catch(function () { saveEl.disabled = false; toast('Erreur lors de l\'enregistrement.'); });
+    });
+
+    var cancelEl = document.getElementById('gm-cancel');
+    var closeEl = document.getElementById('gm-close');
+    if (cancelEl) cancelEl.addEventListener('click', closeModal);
+    if (closeEl) closeEl.addEventListener('click', closeModal);
+
+    if (window.lucide) lucide.createIcons();
+  }
+
   function openAdd() {
     var input = document.createElement('input');
     input.type = 'file';
@@ -834,9 +998,7 @@ html.dark {
       if (!file) return;
       toast('Traitement de l\'image…');
       readImage(file, function (dataUrl) {
-        var photo = { name: name, category: category, type: 'photo', views: 0, likes: 0, featured: false, author: vendorName, date: 'À l\'instant', vendorId: vendorId, vendorName: vendorName, image: dataUrl || '' };
-        MG.api.save(photo).then(function () { return reload(); }).then(function () { toast('Photo ajoutée.'); })
-          .catch(function () { toast('Erreur lors de l\'ajout.'); });
+        openModal({ name: name, category: category, type: 'photo', featured: false, image: dataUrl || '' });
       });
     });
     input.click();
@@ -869,10 +1031,12 @@ html.dark {
     var act = b.getAttribute('data-act');
     if (act === 'del') removePhoto(id);
     else if (act === 'feature') toggleFeatured(id);
+    else if (act === 'edit') editPhoto(id);
   });
 
   refreshFilterButtons();
   refreshSortButton();
+  loadLinkOptions();
   reload().catch(function () {
     if (grid) grid.innerHTML = '<div class="col-span-full py-16 text-center text-[rgb(var(--mgt-muted-foreground))] text-sm">Impossible de charger la galerie.</div>';
   });

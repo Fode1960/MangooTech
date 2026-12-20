@@ -6901,6 +6901,11 @@ function handleHttp(req, res) {
     if (req.method === 'DELETE') {
       const id = queryParam(req, 'id');
       prestations = prestations.filter(function (p) { return p.id !== id; });
+      // Lien Galerie ↔ Prestations : on délie les photos qui référencent la
+      // prestation supprimée (elles restent dans la galerie, sans lien).
+      let galerieChanged = false;
+      galerie.forEach(function (g) { if (g && g.prestationId === id) { g.prestationId = ''; g.prestationName = ''; galerieChanged = true; } });
+      if (galerieChanged) saveGalerie();
       savePrestations();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
@@ -6963,6 +6968,11 @@ function handleHttp(req, res) {
     if (req.method === 'DELETE') {
       const id = queryParam(req, 'id');
       catalogue = catalogue.filter(function (p) { return p.id !== id; });
+      // Lien Galerie ↔ Catalogue : on délie les photos qui référencent le
+      // produit supprimé (elles restent dans la galerie, sans lien).
+      let galerieChanged = false;
+      galerie.forEach(function (g) { if (g && g.produitId === id) { g.produitId = ''; g.produitName = ''; galerieChanged = true; } });
+      if (galerieChanged) saveGalerie();
       saveCatalogue();
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
@@ -7158,6 +7168,13 @@ function handleHttp(req, res) {
       if (vendor) { const vcanon = canonicalRoutingId(vendor); list = list.filter(function (p) { return canonicalRoutingId(p.vendorId) === vcanon || p.vendorName === vendor; }); }
       else list = list.filter(function (p) { return !isDemoVendor(p.vendorId); });
       if (category && category !== 'all') list = list.filter(function (p) { return p.category === category; });
+      // Source unique : on re-résout le nom de la prestation / du produit lié au
+      // moment de la lecture, pour refléter les renommages côté source.
+      list = list.map(function (g) {
+        if (g && g.prestationId) { const pr = prestations.find(function (x) { return x.id === g.prestationId; }); if (pr) g.prestationName = pr.name; }
+        if (g && g.produitId) { const pr = catalogue.find(function (x) { return x.id === g.produitId; }); if (pr) g.produitName = pr.name; }
+        return g;
+      });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ galerie: list }));
       return;
@@ -7181,14 +7198,31 @@ function handleHttp(req, res) {
           date: String(body.date || 'À l\'instant'),
           vendorId: String(body.vendorId || ''),
           vendorName: String(body.vendorName || ''),
-          image: String(body.image || '')
+          image: String(body.image || ''),
+          prestationId: String(body.prestationId || ''),
+          prestationName: String(body.prestationName || ''),
+          produitId: String(body.produitId || ''),
+          produitName: String(body.produitName || '')
         };
+        // Lien Galerie ↔ Prestations : on résout le nom de la prestation si seul
+        // son id est fourni (source unique côté prestation).
+        if (p.prestationId && !p.prestationName) {
+          const pr = prestations.find(function (x) { return x.id === p.prestationId; });
+          if (pr) p.prestationName = pr.name;
+        }
+        // Lien Galerie ↔ Catalogue : on résout le nom du produit si seul son id
+        // est fourni (source unique côté catalogue, pour les boutiques).
+        if (p.produitId && !p.produitName) {
+          const pr = catalogue.find(function (x) { return x.id === p.produitId; });
+          if (pr) p.produitName = pr.name;
+        }
         if (body.id) {
           const idx = galerie.findIndex(function (x) { return x.id === body.id; });
-          if (idx >= 0) { galerie[idx] = Object.assign({}, galerie[idx], p, { id: body.id }); }
-          else { p.id = String(body.id); galerie.push(p); }
+          if (idx >= 0) { p.createdAt = galerie[idx].createdAt || new Date().toISOString(); galerie[idx] = Object.assign({}, galerie[idx], p, { id: body.id }); }
+          else { p.id = String(body.id); p.createdAt = new Date().toISOString(); galerie.push(p); }
         } else {
           p.id = rand();
+          p.createdAt = new Date().toISOString();
           galerie.push(p);
         }
         saveGalerie();
