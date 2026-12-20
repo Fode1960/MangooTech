@@ -3219,6 +3219,131 @@ function userForVendorId(vendorId) {
   return users.find(function (u) { return u && canonicalRoutingId(u.vendorId || u.id) === id; }) || null;
 }
 
+/* ------------------------------------------------------------------ *
+ *  Classement local (score dynamique + leaderboard par catégorie)
+ *  ------------------------------------------------------------------ *
+ *  Le classement n'est plus une valeur figée dans vendor-config : il
+ *  est recalculé à la lecture à partir de l'état réel du vendeur
+ *  (vérification, note/avis, boosters actifs, complétude du profil),
+ *  puis comparé aux autres vendeurs de la même catégorie.
+ * ------------------------------------------------------------------ */
+
+// Catégorie de classement d'un vendeur (beaute / restauration / boutiques).
+// Les catégories non reconnues sont rangées dans « boutiques » (valeur par
+// défaut, qui couvre boutique/commerce/accessoires/autre/service…).
+function rankingBucketFor(vendorId, owner, doc) {
+  const profile = (doc && doc.profile) || {};
+  const fix = knownVendorFix(vendorId, owner ? owner.email : '');
+  const raw = (fix && fix.category) || profile.category || (owner && owner.category) || '';
+  const c = String(raw).toLowerCase();
+  if (/salon|coiffure|beaute|beauté|soin|spa|ongle|barber|esthetique|maquillage|manucure/.test(c)) return 'beaute';
+  if (/restaurant|restauration|food|cafe|café|traiteur|fast|pizzeria/.test(c)) return 'restauration';
+  return 'boutiques';
+}
+
+// Score (0-100) + facteurs d'un vendeur, recalculés à partir de son état réel.
+// Barème (les facteurs somment à 100) :
+//   - Vérification  : certifié 30, en attente 15, sinon 0
+//   - Avis          : note /5 (jusqu'à 20) + volume d'avis (jusqu'à 5)
+//   - Boosters      : sponsorisé 25, promo 10, nouveau 5 (plafonné à 25)
+//   - Complétude    : fraction des champs profil renseignés (sur 20)
+function computeRanking(vendorId, doc) {
+  const v = (doc && doc.verification && doc.verification.status) || 'non_soumis';
+  const verification = v === 'certifie' ? 30 : (v === 'en_attente' ? 15 : 0);
+
+  const rating = Math.max(0, Math.min(5, Number(doc && doc.rating) || 0));
+  const reviews = Array.isArray(doc && doc.reviews) ? doc.reviews : [];
+  const avis = Math.round((rating / 5) * 20 + (Math.min(reviews.length, 10) / 10) * 5);
+
+  const boosts = activeBoostsFor(String(vendorId || ''));
+  const boost = Math.min(25,
+    (boosts.indexOf('sponsorise') >= 0 ? 25 : 0) +
+    (boosts.indexOf('promo') >= 0 ? 10 : 0) +
+    (boosts.indexOf('nouveau') >= 0 ? 5 : 0));
+
+  const p = (doc && doc.profile) || {};
+  const fields = ['enseigne', 'description', 'phone', 'address', 'logo'];
+  let filled = 0;
+  fields.forEach(function (f) { if (p[f]) filled++; });
+  const completude = Math.round((filled / fields.length) * 20);
+
+  const score = Math.max(0, Math.min(100, verification + avis + boost + completude));
+  return { score: score, factors: { boost: boost, verification: verification, avis: avis, completude: completude } };
+}
+
+// Classement de tous les vendeurs visibles, groupé par catégorie et trié par
+// score décroissant. Renvoie, pour chaque catégorie, le total, la position du
+// vendeur courant et les entrées du leaderboard.
+function computeLeaderboard(currentVendorId) {
+  const me = canonicalRoutingId(String(currentVendorId || ''));
+  const buckets = { beaute: [], restauration: [], boutiques: [] };
+  users.forEach(function (u) {
+    if (!u || (u.role !== 'prestataire' && u.role !== 'vendeur')) return;
+    const vid = u.vendorId || u.id;
+    if (!vid || isDemoVendor(vid)) return;
+    const doc = vendorConfigView(vid) || vendorConfigFor(vid);
+    if (!doc) return;
+    const bucket = rankingBucketFor(vid, u, doc);
+    const ranking = computeRanking(vid, doc);
+    const profile = (doc && doc.profile) || {};
+    const rating = (doc && doc.rating != null) ? Number(doc.rating) : 0;
+    const reviews = Array.isArray(doc && doc.reviews) ? doc.reviews : [];
+    const name = String(profile.enseigne || u.enseigne || u.name || 'Professionnel').replace(/\s+/g, ' ').trim();
+    buckets[bucket].push({
+      vendorId: canonicalRoutingId(vid),
+      name: name,
+      ini: (name.slice(0, 2) || '?').toUpperCase(),
+      type: u.role === 'vendeur' ? 'Boutique' : 'Prestataire',
+      rating: rating ? rating.toFixed(1) : '—',
+      reviews: reviews.length,
+      points: ranking.score,
+      you: canonicalRoutingId(vid) === me
+    });
+  });
+
+  const result = {};
+  Object.keys(buckets).forEach(function (key) {
+    const list = buckets[key].sort(function (a, b) { return b.points - a.points; });
+    let position = 0;
+    list.forEach(function (e, i) { if (e.you) position = i + 1; });
+    result[key] = { total: list.length, position: position, entries: list };
+  });
+  return result;
+}
+
+// Indicateurs affichés en KPI sur la page Classement, calculés depuis l'état
+// réel : note moyenne, avis des 7 derniers jours, temps de réponse (support),
+// vues des 7 derniers jours (audience analytics).
+function vendorRankingKpis(doc) {
+  const rating = (doc && doc.rating != null) ? Number(doc.rating) : 0;
+  const reviews = Array.isArray(doc && doc.reviews) ? doc.reviews : [];
+  const now = Date.now();
+  const weekMs = 7 * 24 * 3600 * 1000;
+  const avisSemaine = reviews.filter(function (r) {
+    return r && r.createdAt && (now - Date.parse(r.createdAt)) <= weekMs;
+  }).length;
+
+  const support = (doc && doc.support) || {};
+  const avgHours = Number(support.avgResponseHours) || 0;
+  const tempsReponse = avgHours > 0 ? (avgHours < 1 ? '< 1 h' : Math.round(avgHours) + ' h') : '—';
+
+  let vuesSemaine = 0;
+  const a = (doc && doc.analytics) || {};
+  if (a.viewsByDay) {
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(now - i * 24 * 3600 * 1000).toISOString().slice(0, 10);
+      vuesSemaine += Number(a.viewsByDay[d]) || 0;
+    }
+  }
+
+  return {
+    noteMoyenne: rating ? rating.toFixed(1) : '—',
+    avisSemaine: avisSemaine,
+    tempsReponse: tempsReponse,
+    vuesSemaine: vuesSemaine
+  };
+}
+
 /* Valide et trace le paiement d'un badge (activation ou renouvellement).
  * Le débit est enregistré UNIQUEMENT dans l'historique Boosters (via `price`,
  * `createdAt` et `paymentId` sur l'activation), PAS dans les Finances : celles-
@@ -8915,8 +9040,27 @@ function handleHttp(req, res) {
       const authedUser = userByToken(token);
       const vendor = queryParam(req, 'vendor') || (authedUser && authedUser.vendorId) || 'pro-41cafa4bcb31';
       const doc = vendorConfigView(vendor) || vendorConfigFor(vendor);
+      // Classement local : score, position, leaderboard et KPI recalculés en
+      // temps réel depuis l'état du vendeur (vérification, avis, boosters, profil).
+      const owner = users.find(function (u) {
+        return u && (u.vendorId === doc.vendorId || u.id === doc.vendorId || u.vendorId === vendor || u.id === vendor);
+      });
+      const ranking = computeRanking(vendor, doc);
+      const leaderboard = computeLeaderboard(vendor);
+      const bucket = rankingBucketFor(vendor, owner, doc);
+      const lb = leaderboard[bucket] || { total: 0, position: 0 };
+      const ranked = Object.assign({}, ranking, {
+        position: lb.position,
+        total: lb.total,
+        positionLabel: lb.position ? (lb.position + 'e sur ' + lb.total) : ''
+      });
+      const out = Object.assign({}, doc, {
+        ranking: ranked,
+        leaderboard: leaderboard,
+        kpis: vendorRankingKpis(doc)
+      });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: true, config: doc, plans: ABONNEMENT_PLANS }));
+      res.end(JSON.stringify({ ok: true, config: out, plans: ABONNEMENT_PLANS }));
       return;
     }
     if (req.method === 'POST') {

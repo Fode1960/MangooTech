@@ -349,7 +349,7 @@ html.dark {
                 <i data-lucide="star" class="w-5 h-5"></i>
               </div>
               <div>
-                <p class="text-2xl font-bold tabular-nums">0</p>
+                <p class="text-2xl font-bold tabular-nums" id="kpi-note">0</p>
                 <p class="caption text-[rgb(var(--mgt-muted-foreground))]">Note moyenne</p>
               </div>
             </div>
@@ -360,7 +360,7 @@ html.dark {
                 <i data-lucide="message-square" class="w-5 h-5"></i>
               </div>
               <div>
-                <p class="text-2xl font-bold tabular-nums">0</p>
+                <p class="text-2xl font-bold tabular-nums" id="kpi-avis-semaine">0</p>
                 <p class="caption text-[rgb(var(--mgt-muted-foreground))]">Avis cette semaine</p>
               </div>
             </div>
@@ -371,7 +371,7 @@ html.dark {
                 <i data-lucide="clock" class="w-5 h-5"></i>
               </div>
               <div>
-                <p class="text-2xl font-bold tabular-nums">0 min</p>
+                <p class="text-2xl font-bold tabular-nums" id="kpi-temps-reponse">—</p>
                 <p class="caption text-[rgb(var(--mgt-muted-foreground))]">Temps de réponse</p>
               </div>
             </div>
@@ -382,7 +382,7 @@ html.dark {
                 <i data-lucide="eye" class="w-5 h-5"></i>
               </div>
               <div>
-                <p class="text-2xl font-bold tabular-nums">0</p>
+                <p class="text-2xl font-bold tabular-nums" id="kpi-vues-semaine">0</p>
                 <p class="caption text-[rgb(var(--mgt-muted-foreground))]">Vues cette semaine</p>
               </div>
             </div>
@@ -524,11 +524,28 @@ html.dark {
         lucide.createIcons();
       }
 
+      // Remplit les catégories avec le leaderboard calculé par le serveur, puis
+      // ré-applique la catégorie sélectionnée (position + liste + hero).
+      function setLeaderboard(data) {
+        Object.keys(CATEGORIES).forEach(function (key) {
+          var cat = data && data[key];
+          if (!cat) return;
+          CATEGORIES[key].total = Number(cat.total) || 0;
+          CATEGORIES[key].position = Number(cat.position) || 0;
+          CATEGORIES[key].entries = Array.isArray(cat.entries) ? cat.entries : [];
+          CATEGORIES[key].trend = CATEGORIES[key].position ? ('#' + CATEGORIES[key].position + ' / ' + CATEGORIES[key].total) : '';
+        });
+        var sel = document.getElementById('classement-category');
+        applyCategory((sel && sel.value) || 'beaute');
+      }
+
       var sel = document.getElementById('classement-category');
       if (sel) {
         sel.addEventListener('change', function () { applyCategory(sel.value); });
         applyCategory(sel.value || 'beaute');
       }
+
+      window.MangooClassement = { setLeaderboard: setLeaderboard };
     })();
     </script>
 
@@ -558,43 +575,47 @@ html.dark {
 <script>
 (function(){
   var currentConfig = null;
-  var hydrated = false;
 
   function setText(id, value){
     var el = document.getElementById(id);
     if (el) el.textContent = value;
   }
 
-  function totalFromLabel(label){
-    var parts = String(label || '').split(' ');
-    var last = parts[parts.length - 1];
-    var num = parseInt(last, 10);
-    return isNaN(num) ? '' : String(num);
-  }
-
+  // Chaque facteur est un nombre de points dont le plafond varie : la barre est
+  // donc proportionnelle à son propre maximum (boost 25, vérification 30, avis
+  // 25, complétude 20 — total 100).
   function renderFactors(factors){
     var list = document.getElementById('ranking-factors');
     if (!list) return;
     var items = [
-      { key: 'boost', label: 'Boosters' },
-      { key: 'verification', label: 'Vérification' },
-      { key: 'avis', label: 'Avis clients' },
-      { key: 'completude', label: 'Complétude du profil' }
+      { key: 'boost', label: 'Boosters', max: 25 },
+      { key: 'verification', label: 'Vérification', max: 30 },
+      { key: 'avis', label: 'Avis clients', max: 25 },
+      { key: 'completude', label: 'Complétude du profil', max: 20 }
     ];
     list.innerHTML = '';
     items.forEach(function (it) {
       var val = Number((factors && factors[it.key]) || 0);
+      var pct = Math.max(0, Math.min(100, Math.round(val / it.max * 100)));
       var row = document.createElement('div');
       row.innerHTML =
         '<div class="flex items-center justify-between text-sm mb-1.5">' +
           '<span class="font-medium text-[rgb(var(--mgt-foreground))]">' + it.label + '</span>' +
-          '<span class="tabular-nums font-semibold text-[rgb(var(--mgt-foreground))]">' + val + '</span>' +
+          '<span class="tabular-nums font-semibold text-[rgb(var(--mgt-foreground))]">' + val + ' / ' + it.max + '</span>' +
         '</div>' +
         '<div class="h-2 rounded-full bg-[rgb(var(--mgt-muted))] overflow-hidden">' +
-          '<div class="h-full rounded-full bg-[rgb(var(--mgt-accent))]" style="width:' + Math.min(100, val) + '%"></div>' +
+          '<div class="h-full rounded-full bg-[rgb(var(--mgt-accent))]" style="width:' + pct + '%"></div>' +
         '</div>';
       list.appendChild(row);
     });
+  }
+
+  function renderKpis(kpis){
+    kpis = kpis || {};
+    setText('kpi-note', kpis.noteMoyenne != null ? kpis.noteMoyenne : '—');
+    setText('kpi-avis-semaine', String(kpis.avisSemaine != null ? kpis.avisSemaine : 0));
+    setText('kpi-temps-reponse', kpis.tempsReponse || '—');
+    setText('kpi-vues-semaine', String(kpis.vuesSemaine != null ? kpis.vuesSemaine : 0));
   }
 
   function render(){
@@ -602,15 +623,15 @@ html.dark {
     var score = Number(r.score) || 0;
     setText('ranking-score', String(score));
     renderFactors(r.factors);
-    var pos = Number(r.position) || 0;
-    setText('hero-position', String(pos));
-    setText('hero-position-title', pos ? (r.positionLabel || ('Vous êtes ' + pos + 'e de votre quartier')) : 'Aucun classement disponible');
-    setText('hero-position-total', pos ? ('/ ' + (totalFromLabel(r.positionLabel) || '')) : '/ 0');
+    renderKpis(currentConfig && currentConfig.kpis);
   }
 
   function hydrate(res){
     currentConfig = res.config || {};
     render();
+    if (window.MangooClassement && res.config && res.config.leaderboard) {
+      window.MangooClassement.setLeaderboard(res.config.leaderboard);
+    }
   }
 
   if (window.MangooVendorConfig) {
