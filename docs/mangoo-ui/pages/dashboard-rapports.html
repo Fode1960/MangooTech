@@ -290,11 +290,11 @@ html.dark {
           </span>
           <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-muted-foreground))] bg-[rgb(var(--mgt-muted))] px-2.5 py-0.5 rounded-full">
             <span class="w-2 h-2 rounded-full bg-[rgb(var(--mgt-success))]"></span>
-            0 généré
+            <span id="rpt-header-generated">0</span> généré
           </span>
           <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-muted-foreground))] bg-[rgb(var(--mgt-muted))] px-2.5 py-0.5 rounded-full">
             <span class="w-2 h-2 rounded-full bg-[rgb(var(--mgt-info))]"></span>
-            0 planifié
+            <span id="rpt-header-scheduled">0</span> planifié
           </span>
         </div>
         <div class="flex items-center gap-4">
@@ -351,7 +351,7 @@ html.dark {
                 <i data-lucide="trending-up" class="w-3 h-3"></i> <span id="rpt-downloads-trend">0%</span>
               </span>
             </div>
-            <p id="rpt-downloads-label" class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Téléchargements (30j)</p>
+            <p id="rpt-downloads-label" class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Téléchargements</p>
             <p id="rpt-downloads" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
           </div>
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
@@ -429,7 +429,7 @@ html.dark {
                 Tout voir
               </button>
             </div>
-            <div class="space-y-4">
+            <div id="rpt-recent-list" class="space-y-4">
               <div class="flex flex-col items-center justify-center py-12 text-center"><i data-lucide="file-text" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucun rapport généré.</p></div>
             </div>
           </div>
@@ -437,9 +437,42 @@ html.dark {
 
         <!-- ===== RAPPORTS PLANIFIES ===== -->
         <div>
-          <h2 class="h2 mb-1">Rapports planifiés</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-1">
+            <h2 class="h2">Rapports planifiés</h2>
+            <button id="rpt-schedule-toggle-form" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[rgb(var(--mgt-primary))] text-white text-sm font-semibold hover:bg-[rgb(var(--mgt-primary-700))] transition-colors">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              Nouvelle planification
+            </button>
+          </div>
           <p class="body text-[rgb(var(--mgt-muted-foreground))] mb-5">Recevez automatiquement vos rapports par email</p>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+          <div id="rpt-schedule-form" class="hidden mb-5 bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label class="caption font-semibold text-[rgb(var(--mgt-foreground))] block mb-1.5">Type de rapport</label>
+                <select id="sched-type" class="w-full px-3 py-2.5 text-sm bg-[rgb(var(--mgt-muted))] border border-[rgb(var(--mgt-border))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)] text-[rgb(var(--mgt-foreground))]">
+                  <option>Performance globale</option>
+                  <option>Chiffre d'affaires</option>
+                  <option>Clients & fidélité</option>
+                  <option>Rendez-vous</option>
+                </select>
+              </div>
+              <div>
+                <label class="caption font-semibold text-[rgb(var(--mgt-foreground))] block mb-1.5">Fréquence</label>
+                <select id="sched-freq" class="w-full px-3 py-2.5 text-sm bg-[rgb(var(--mgt-muted))] border border-[rgb(var(--mgt-border))] rounded-lg focus:outline-none focus:ring-2 focus:ring-[rgb(var(--mgt-ring)/0.30)] text-[rgb(var(--mgt-foreground))]">
+                  <option>Hebdomadaire</option>
+                  <option>Mensuel</option>
+                  <option>Quotidien</option>
+                </select>
+              </div>
+              <div class="flex items-end gap-2">
+                <button id="rpt-schedule-add" type="button" class="flex-1 py-2.5 rounded-lg bg-[rgb(var(--mgt-accent))] text-white font-semibold text-sm hover:bg-[rgb(var(--mgt-accent-600))] transition-colors">Planifier</button>
+                <button id="rpt-schedule-cancel" type="button" class="px-4 py-2.5 rounded-lg border border-[rgb(var(--mgt-border))] text-sm font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors">Annuler</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="rpt-scheduled-list" class="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div class="col-span-full flex flex-col items-center justify-center py-12 text-center"><i data-lucide="file-text" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucun rapport planifié.</p></div>
           </div>
         </div>
@@ -469,23 +502,12 @@ html.dark {
     }, 2400);
   }
 
-  var data = {
-    '7': { label: '7 derniers jours', generated: '0', downloads: '0', scheduled: '0', storage: '0', downloadLabel: 'Téléchargements (7j)', genTrend: '0', dlTrend: '0%' },
-    '30': { label: '30 derniers jours', generated: '0', downloads: '0', scheduled: '0', storage: '0', downloadLabel: 'Téléchargements (30j)', genTrend: '0', dlTrend: '0%' },
-    '90': { label: '90 derniers jours', generated: '0', downloads: '0', scheduled: '0', storage: '0', downloadLabel: 'Téléchargements (90j)', genTrend: '0', dlTrend: '0%' }
-  };
+  // Période (7/30/90 j) : pré-remplit la plage de dates du « Nouveau rapport ».
   var currentPeriod = '30';
   var filter = document.getElementById('rpt-period-filter');
   var buttons = filter ? filter.querySelectorAll('[data-period]') : [];
-
-  function setActive(period) {
-    buttons.forEach(function (btn) {
-      var active = btn.getAttribute('data-period') === period;
-      btn.style.background = active ? 'rgb(var(--mgt-primary))' : 'transparent';
-      btn.style.color = active ? 'rgb(var(--mgt-primary-foreground))' : 'rgb(var(--mgt-muted-foreground))';
-      btn.style.borderColor = active ? 'rgb(var(--mgt-primary))' : 'rgb(var(--mgt-border))';
-    });
-  }
+  var ordersList = [];
+  var callsList = [];
 
   function setText(id, value) {
     var node = document.getElementById(id);
@@ -497,25 +519,115 @@ html.dark {
     if (node) { node.innerHTML = value; }
   }
 
-  function applyPeriod(period) {
-    var d = data[period];
-    if (!d) { return; }
-    currentPeriod = period;
-    setText('rpt-generated', d.generated);
-    setText('rpt-downloads-label', d.downloadLabel);
-    setText('rpt-downloads', d.downloads);
-    setText('rpt-scheduled', d.scheduled);
-    setHtml('rpt-storage', d.storage + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">Mo</span>');
-    setText('rpt-recent-count', d.generated + ' rapports générés');
-    if (d.genTrend != null) setText('rpt-generated-trend', d.genTrend);
-    if (d.dlTrend != null) setText('rpt-downloads-trend', d.dlTrend);
-    setActive(period);
+  function num(n) { return (Number(n) || 0).toLocaleString('fr-FR'); }
+
+  function token() { try { return localStorage.getItem('mgt_token') || ''; } catch (e) { return ''; } }
+
+  function isCancelled(o) {
+    var s = String(o && (o.status || '')).toLowerCase();
+    return s === 'annulee' || s === 'annulé' || s === 'cancelled' || s === 'annule';
+  }
+
+  function inRange(iso, startMs, endMs) {
+    if (!iso) return true;
+    var t = Date.parse(iso);
+    if (isNaN(t)) return true;
+    if (startMs && t < startMs) return false;
+    if (endMs && t > endMs) return false;
+    return true;
+  }
+
+  function fetchOrders() {
+    return new Promise(function (resolve) {
+      if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+        window.MangooVendor.fetchServerOrders(function (res) {
+          ordersList = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+          resolve();
+        });
+      } else {
+        fetch('/api/orders', { headers: { 'Authorization': 'Bearer ' + token() } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { ordersList = (d && Array.isArray(d.orders)) ? d.orders : []; resolve(); })
+          .catch(function () { resolve(); });
+      }
+    });
+  }
+
+  function fetchConfig() {
+    var req;
+    if (window.MangooVendorConfig && typeof window.MangooVendorConfig.get === 'function') {
+      req = window.MangooVendorConfig.get();
+    } else {
+      req = fetch('/api/vendor-config', { cache: 'no-store', headers: { 'Authorization': 'Bearer ' + token() } }).then(function (r) { return r.json(); });
+    }
+    return req.then(function (res) {
+      cfg = (res && res.config) || {};
+      if (!cfg.rapports) cfg.rapports = {};
+    }).catch(function () { cfg = { rapports: {} }; });
+  }
+
+  function fetchCalls() {
+    return fetch('/api/calls', { headers: { 'Authorization': 'Bearer ' + token() } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { callsList = (d && Array.isArray(d.calls)) ? d.calls : []; })
+      .catch(function () { callsList = []; });
+  }
+
+  function computeMetrics(startMs, endMs) {
+    var orders = ordersList.filter(function (o) { return !isCancelled(o) && inRange(o && o.createdAt, startMs, endMs); });
+    var commandes = orders.length;
+    var ca = orders.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
+    var panier = commandes ? Math.round(ca / commandes) : 0;
+    var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inRange(c && c.at, startMs, endMs); }).length;
+    var revs = Array.isArray(cfg.reviews) ? cfg.reviews : [];
+    var avis = revs.filter(function (r) { return inRange(r && r.createdAt, startMs, endMs); }).length;
+    var a = cfg.analytics || {};
+    var vues = Number(a.views) || 0;
+    var clics = Number(a.clicks) || 0;
+    return { commandes: commandes, ca: ca, panier: panier, appels: appels, avis: avis, vues: vues, clics: clics };
+  }
+
+  function recentReports() { return (cfg && cfg.rapports && Array.isArray(cfg.rapports.reports)) ? cfg.rapports.reports : []; }
+  function scheduledReports() { return (cfg && cfg.rapports && Array.isArray(cfg.rapports.schedules)) ? cfg.rapports.schedules : []; }
+
+  function formatStorage(nReports) {
+    var ko = (Number(nReports) || 0) * 8;
+    if (ko >= 1024) return (Math.round((ko / 1024) * 10) / 10).toLocaleString('fr-FR') + ' Mo';
+    return ko + ' Ko';
+  }
+
+  function dateStr(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function prefillDates(period) {
+    var days = Number(period) || 30;
+    var start = new Date(Date.now() - (days - 1) * 86400000);
+    var end = new Date();
+    var s = document.getElementById('report-start');
+    var e = document.getElementById('report-end');
+    if (s) s.value = dateStr(start);
+    if (e) e.value = dateStr(end);
+  }
+
+  function setActive(period) {
+    buttons.forEach(function (btn) {
+      var active = btn.getAttribute('data-period') === period;
+      btn.style.background = active ? 'rgb(var(--mgt-primary))' : 'transparent';
+      btn.style.color = active ? 'rgb(var(--mgt-primary-foreground))' : 'rgb(var(--mgt-muted-foreground))';
+      btn.style.borderColor = active ? 'rgb(var(--mgt-primary))' : 'rgb(var(--mgt-border))';
+    });
   }
 
   buttons.forEach(function (btn) {
-    btn.addEventListener('click', function () { applyPeriod(btn.getAttribute('data-period')); });
+    btn.addEventListener('click', function () {
+      currentPeriod = btn.getAttribute('data-period');
+      setActive(currentPeriod);
+      prefillDates(currentPeriod);
+    });
   });
-  applyPeriod('30');
+  setActive('30');
+  prefillDates('30');
 
   var pdfBtn = document.getElementById('report-format-pdf');
   var csvBtn = document.getElementById('report-format-csv');
@@ -621,21 +733,165 @@ html.dark {
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function bumpRapports(deltaGenerated, deltaDownloads) {
-    if (cfg && cfg.rapports) {
-      cfg.rapports.generated = Math.max(0, (cfg.rapports.generated || 0) + deltaGenerated);
-      cfg.rapports.downloads = Math.max(0, (cfg.rapports.downloads || 0) + deltaDownloads);
-      cfg.rapports.lastExportAt = new Date().toISOString();
-      if (window.MangooVendorConfig) {
-        MangooVendorConfig.patch('rapports', { generated: cfg.rapports.generated, downloads: cfg.rapports.downloads, lastExportAt: cfg.rapports.lastExportAt }).catch(function () {});
-      }
+  function persistRapports(patchObj) {
+    cfg = cfg || {};
+    cfg.rapports = Object.assign({}, cfg.rapports || {}, patchObj);
+    if (window.MangooVendorConfig && typeof window.MangooVendorConfig.patch === 'function') {
+      MangooVendorConfig.patch('rapports', patchObj).catch(function () {});
     }
-    var d = data[currentPeriod];
-    if (d) {
-      d.generated = String(Math.max(0, (parseInt(d.generated, 10) || 0) + deltaGenerated));
-      d.downloads = String(Math.max(0, (parseInt(d.downloads, 10) || 0) + deltaDownloads));
-      applyPeriod(currentPeriod);
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; });
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderHeader() {
+    var r = cfg.rapports || {};
+    var nGen = Number(r.generated) || 0;
+    var nDl = Number(r.downloads) || 0;
+    var nSched = scheduledReports().length;
+    setText('rpt-header-generated', num(nGen));
+    setText('rpt-header-scheduled', num(nSched));
+    setText('rpt-generated', num(nGen));
+    setText('rpt-generated-trend', num(nGen));
+    setText('rpt-downloads', num(nDl));
+    setText('rpt-downloads-trend', '0%');
+    setText('rpt-scheduled', num(nSched));
+    var st = formatStorage(recentReports().length);
+    var stUnit = st.indexOf('Mo') >= 0 ? 'Mo' : 'Ko';
+    setHtml('rpt-storage', num(st.replace(/[^0-9.,]/g, '')) + ' <span class="text-sm font-medium text-[rgb(var(--mgt-muted-foreground))]">' + stUnit + '</span>');
+    var nb = recentReports().length;
+    setText('rpt-recent-count', nb + ' rapport' + (nb > 1 ? 's' : '') + ' généré' + (nb > 1 ? 's' : ''));
+    setText('rpt-period-summary', 'Les indicateurs reflètent l\'activité réelle de la boutique');
+  }
+
+  function renderRecent() {
+    var wrap = document.getElementById('rpt-recent-list');
+    if (!wrap) return;
+    var reports = recentReports();
+    if (!reports.length) {
+      wrap.innerHTML = '<div class="flex flex-col items-center justify-center py-12 text-center"><i data-lucide="file-text" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucun rapport généré.</p></div>';
+      return;
     }
+    var html = '';
+    reports.forEach(function (rep) {
+      var fmt = (rep.format || 'pdf').toUpperCase();
+      html += '<div class="flex items-center justify-between gap-3 p-4 border border-[rgb(var(--mgt-border))] rounded-xl">' +
+        '<div class="flex items-center gap-3 min-w-0">' +
+          '<div class="flex items-center justify-center w-10 h-10 rounded-lg ' + (fmt === 'CSV' ? 'bg-[rgb(var(--mgt-primary-50))]' : 'bg-[rgb(var(--mgt-accent-50))]') + '">' +
+            '<i data-lucide="file-text" class="w-5 h-5 ' + (fmt === 'CSV' ? 'text-[rgb(var(--mgt-primary))]' : 'text-[rgb(var(--mgt-accent))]') + '"></i>' +
+          '</div>' +
+          '<div class="min-w-0">' +
+            '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + escHtml(rep.title || rep.type || 'Rapport') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(rep.periodLabel || '') + ' · ' + escHtml(fmtDate(rep.createdAt)) + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="flex items-center gap-2 shrink-0">' +
+          '<span class="caption px-2 py-0.5 rounded-full font-semibold bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-muted-foreground))]">' + fmt + '</span>' +
+          '<button type="button" data-rep-download="' + escHtml(rep.id) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[rgb(var(--mgt-border))] text-xs font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors"><i data-lucide="download" class="w-3.5 h-3.5"></i>Télécharger</button>' +
+        '</div>' +
+      '</div>';
+    });
+    wrap.innerHTML = html;
+    lucide.createIcons();
+  }
+
+  function renderScheduled() {
+    var wrap = document.getElementById('rpt-scheduled-list');
+    if (!wrap) return;
+    var sch = scheduledReports();
+    if (!sch.length) {
+      wrap.innerHTML = '<div class="col-span-full flex flex-col items-center justify-center py-12 text-center"><i data-lucide="file-text" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Aucun rapport planifié.</p></div>';
+      return;
+    }
+    var html = '';
+    sch.forEach(function (s) {
+      var active = !!s.active;
+      html += '<div class="p-4 border border-[rgb(var(--mgt-border))] rounded-xl bg-[rgb(var(--mgt-card))]">' +
+        '<div class="flex items-start justify-between gap-2">' +
+          '<div class="flex items-center gap-3 min-w-0">' +
+            '<div class="flex items-center justify-center w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))]"><i data-lucide="calendar-clock" class="w-5 h-5 text-[rgb(var(--mgt-primary))]"></i></div>' +
+            '<div class="min-w-0"><p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + escHtml(s.type || 'Performance globale') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + escHtml(s.frequency || 'Hebdomadaire') + ' · ' + escHtml(fmtDate(s.createdAt)) + '</p></div>' +
+          '</div>' +
+          '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold shrink-0 ' + (active ? 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]' : 'bg-[rgb(var(--mgt-info)/0.15)] text-[rgb(var(--mgt-info))]') + '">' + (active ? 'Actif' : 'En pause') + '</span>' +
+        '</div>' +
+        '<div class="flex items-center gap-2 mt-3">' +
+          '<button type="button" data-sched-toggle="' + escHtml(s.id) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[rgb(var(--mgt-border))] text-xs font-medium text-[rgb(var(--mgt-muted-foreground))] hover:bg-[rgb(var(--mgt-muted))] transition-colors">' + (active ? 'Mettre en pause' : 'Activer') + '</button>' +
+          '<button type="button" data-sched-delete="' + escHtml(s.id) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[rgb(var(--mgt-error))] hover:bg-[rgb(var(--mgt-error)/0.08)] transition-colors">Supprimer</button>' +
+        '</div>' +
+      '</div>';
+    });
+    wrap.innerHTML = html;
+    lucide.createIcons();
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderRecent();
+    renderScheduled();
+  }
+
+  function csvCell(v) {
+    v = String(v == null ? '' : v);
+    if (/[";\r\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  }
+
+  function buildCsv(rep) {
+    var m = rep.metrics || {};
+    var rows = [['Rapport', rep.title || rep.type || 'Rapport']];
+    rows.push(['Type', rep.type || '']);
+    rows.push(['Période', rep.periodLabel || '']);
+    rows.push(['Format', (rep.format || 'pdf').toUpperCase()]);
+    rows.push(['Généré le', fmtDate(rep.createdAt)]);
+    rows.push(['', '']);
+    rows.push(['Commandes', m.commandes || 0]);
+    rows.push(['Chiffre d\'affaires (FCFA)', m.ca || 0]);
+    rows.push(['Panier moyen (FCFA)', m.panier || 0]);
+    rows.push(['Appels reçus', m.appels || 0]);
+    rows.push(['Avis reçus', m.avis || 0]);
+    rows.push(['Vues du profil', m.vues || 0]);
+    rows.push(['Clics', m.clics || 0]);
+    return '\uFEFF' + rows.map(function (r) { return r.map(csvCell).join(';'); }).join('\r\n');
+  }
+
+  function buildPdfLines(rep) {
+    var m = rep.metrics || {};
+    return [
+      ['Type', rep.type || ''],
+      ['Période', rep.periodLabel || ''],
+      ['Généré le', fmtDate(rep.createdAt)],
+      ['Commandes', String(m.commandes || 0)],
+      ['Chiffre d\'affaires (FCFA)', String(m.ca || 0)],
+      ['Panier moyen (FCFA)', String(m.panier || 0)],
+      ['Appels reçus', String(m.appels || 0)],
+      ['Avis reçus', String(m.avis || 0)],
+      ['Vues du profil', String(m.vues || 0)],
+      ['Clics', String(m.clics || 0)]
+    ];
+  }
+
+  function downloadReport(rep) {
+    var slug = (rep.title || rep.type || 'rapport').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if ((rep.format || 'pdf') === 'csv') {
+      downloadText(slug + '.csv', buildCsv(rep), 'text/csv;charset=utf-8');
+    } else {
+      downloadPdf(slug + '.pdf', 'Rapport ' + (rep.title || rep.type || ''), buildPdfLines(rep));
+    }
+    toast('Téléchargement lancé');
+    persistRapports({
+      downloads: (Number((cfg.rapports && cfg.rapports.downloads)) || 0) + 1,
+      lastExportAt: new Date().toISOString()
+    });
+    renderHeader();
   }
 
   var generate = document.getElementById('report-generate');
@@ -644,108 +900,114 @@ html.dark {
       var type = document.getElementById('report-type');
       var start = document.getElementById('report-start');
       var end = document.getElementById('report-end');
-      var rows = [
-        ['Type', type ? type.value : ''],
-        ['Début', start ? start.value : ''],
-        ['Fin', end ? end.value : ''],
-        ['Format', selectedFormat === 'pdf' ? 'PDF' : 'CSV']
-      ];
-      var csv = rows.map(function (r) { return r.join(';'); }).join('\n');
-      var label = (type && type.value) || 'Rapport';
-      if (selectedFormat === 'csv') {
-        downloadText('rapport-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8;');
-        toast('Rapport CSV généré');
-      } else {
-        var vendorName = 'MangooTech';
-        try {
-          if (window.MangooVendor && window.MangooVendor.current) {
-            vendorName = window.MangooVendor.current().name || vendorName;
-          }
-        } catch (err) { /* ignore */ }
-        var pdfLines = [
-          ['Type', (type && type.value) || ''],
-          ['Début', (start && start.value) || ''],
-          ['Fin', (end && end.value) || ''],
-          ['Format', 'PDF'],
-          ['Généré le', new Date().toISOString().slice(0, 16).replace('T', ' ')],
-          ['Prestataire', vendorName]
-        ];
-        downloadPdf('rapport-' + label.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.pdf', 'Rapport ' + label, pdfLines);
-        toast('Rapport PDF généré');
+      var typeVal = type ? type.value : 'Performance globale';
+      var startMs = (start && start.value) ? Date.parse(start.value) : (Date.now() - 30 * 86400000);
+      var endMs = (end && end.value) ? (Date.parse(end.value) + 86399000) : Date.now();
+      var m = computeMetrics(startMs, endMs);
+      var periodLabel = (start && start.value ? start.value : '') + (end && end.value ? ' → ' + end.value : '');
+      if (!periodLabel) periodLabel = '30 derniers jours';
+      var rec = {
+        id: 'rpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        title: typeVal,
+        type: typeVal,
+        periodLabel: periodLabel,
+        format: selectedFormat,
+        createdAt: new Date().toISOString(),
+        metrics: m
+      };
+      var reports = recentReports().slice();
+      reports.unshift(rec);
+      if (reports.length > 20) reports.length = 20;
+      persistRapports({
+        reports: reports,
+        generated: (Number((cfg.rapports && cfg.rapports.generated)) || 0) + 1,
+        lastExportAt: new Date().toISOString()
+      });
+      downloadReport(rec);
+      renderAll();
+      toast('Rapport ' + selectedFormat.toUpperCase() + ' généré');
+    });
+  }
+
+  // ---- Formulaire de planification ----
+  function showScheduleForm(show) {
+    var f = document.getElementById('rpt-schedule-form');
+    if (f) { f.classList.toggle('hidden', !show); }
+  }
+  var toggleFormBtn = document.getElementById('rpt-schedule-toggle-form');
+  if (toggleFormBtn) {
+    toggleFormBtn.addEventListener('click', function () {
+      var f = document.getElementById('rpt-schedule-form');
+      showScheduleForm(f ? f.classList.contains('hidden') : true);
+    });
+  }
+  var cancelFormBtn = document.getElementById('rpt-schedule-cancel');
+  if (cancelFormBtn) { cancelFormBtn.addEventListener('click', function () { showScheduleForm(false); }); }
+
+  var addScheduleBtn = document.getElementById('rpt-schedule-add');
+  if (addScheduleBtn) {
+    addScheduleBtn.addEventListener('click', function () {
+      var typeSel = document.getElementById('sched-type');
+      var freqSel = document.getElementById('sched-freq');
+      var sch = scheduledReports().slice();
+      sch.unshift({
+        id: 'sched-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        type: typeSel ? typeSel.value : 'Performance globale',
+        frequency: freqSel ? freqSel.value : 'Hebdomadaire',
+        active: true,
+        createdAt: new Date().toISOString()
+      });
+      persistRapports({ schedules: sch });
+      renderAll();
+      showScheduleForm(false);
+      toast('Rapport planifié créé');
+    });
+  }
+
+  // ---- Délégation des clics sur les listes dynamiques ----
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target : null;
+    if (!t) return;
+    var dl = t.closest('[data-rep-download]');
+    if (dl) {
+      var id = dl.getAttribute('data-rep-download');
+      var rep = recentReports().find(function (x) { return x.id === id; });
+      if (rep) downloadReport(rep);
+      return;
+    }
+    var tg = t.closest('[data-sched-toggle]');
+    if (tg) {
+      var sid = tg.getAttribute('data-sched-toggle');
+      var list = scheduledReports().slice();
+      var item = list.find(function (x) { return x.id === sid; });
+      if (item) {
+        item.active = !item.active;
+        persistRapports({ schedules: list });
+        renderAll();
+        toast(item.active ? 'Rapport planifié activé' : 'Rapport planifié mis en pause');
       }
-      bumpRapports(1, 1);
-    });
+      return;
+    }
+    var del = t.closest('[data-sched-delete]');
+    if (del) {
+      var did = del.getAttribute('data-sched-delete');
+      persistRapports({ schedules: scheduledReports().filter(function (x) { return x.id !== did; }) });
+      renderAll();
+      toast('Planification supprimée');
+      return;
+    }
+  });
+
+  function start() {
+    Promise.all([fetchOrders(), fetchConfig(), fetchCalls()]).then(function () {
+      renderAll();
+    }).catch(function () { renderAll(); });
   }
 
-  function wireDownloads() {
-    document.querySelectorAll('main button').forEach(function (b) {
-      if (b.getAttribute('data-wired') === 'download') { return; }
-      if ((b.textContent || '').indexOf('Télécharger') >= 0) {
-        b.setAttribute('data-wired', 'download');
-        b.addEventListener('click', function () {
-          var card = b.closest('.p-4') || b.closest('.rounded-xl');
-          var titleEl = card ? card.querySelector('.text-sm.font-semibold') : null;
-          var title = titleEl ? titleEl.textContent.trim() : 'rapport';
-          var metaEl = card ? card.querySelector('.caption') : null;
-          var meta = metaEl ? metaEl.textContent : '';
-          var isCsv = /csv/i.test(meta);
-          var slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-          var genDate = new Date().toLocaleDateString('fr-FR');
-          if (isCsv) {
-            var csv = 'Rapport;' + title + '\nFormat;CSV\nGénéré le;' + genDate;
-            downloadText(slug + '.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8');
-          } else {
-            downloadPdf(slug + '.pdf', title, [['Type', title], ['Format', 'PDF'], ['Généré le', genDate]]);
-          }
-          toast('Téléchargement lancé');
-          bumpRapports(0, 1);
-        });
-      }
-    });
-  }
-
-  function wireSchedule() {
-    document.querySelectorAll('main button').forEach(function (b) {
-      if (b.getAttribute('data-wired') === 'schedule') { return; }
-      if ((b.textContent || '').trim() === 'Modifier') {
-        b.setAttribute('data-wired', 'schedule');
-        b.addEventListener('click', function () {
-          var card = b.closest('.rounded-xl');
-          var badge = card ? card.querySelector('.rounded-full') : null;
-          if (badge) {
-            var isActive = (badge.textContent || '').indexOf('Actif') >= 0;
-            var next = isActive ? 'Planifié' : 'Actif';
-            badge.textContent = next;
-            badge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ' + (next === 'Actif' ? 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]' : 'bg-[rgb(var(--mgt-info)/0.15)] text-[rgb(var(--mgt-info))]');
-            toast(isActive ? 'Rapport planifié désactivé' : 'Rapport planifié activé');
-          } else {
-            toast('Modification simulée');
-          }
-        });
-      }
-    });
-  }
-
-  function hydrate(res) {
-    cfg = (res && res.config) || {};
-    var r = cfg.rapports || {};
-    ['7', '30', '90'].forEach(function (p) {
-      if (r.generated != null) { data[p].generated = String(r.generated); }
-      if (r.downloads != null) { data[p].downloads = String(r.downloads); }
-      if (r.scheduled != null) { data[p].scheduled = String(r.scheduled); }
-      if (r.storage != null) { data[p].storage = String(r.storage).replace(' Mo', ''); }
-    });
-    applyPeriod(currentPeriod);
-    wireDownloads();
-    wireSchedule();
-  }
-
-  wireDownloads();
-  wireSchedule();
-  if (window.MangooVendorConfig) {
-    MangooVendorConfig.get().then(function (res) { hydrate((res && res.ok) ? res : null); }).catch(function () { hydrate(null); });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start);
   } else {
-    hydrate(null);
+    start();
   }
 })();
 </script>
