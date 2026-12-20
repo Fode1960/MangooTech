@@ -584,6 +584,43 @@ html.dark {
     if (el) el.textContent = val;
   }
 
+  function fmtDateTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function fmtDate(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  // Lit une image, la redimensionne (max 800 px) et la renvoie en base64.
+  function readImageAsDataUrl(file, cb) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { toast('Veuillez choisir une image (JPG, PNG, WebP…).'); return; }
+    if (file.size > 6 * 1024 * 1024) { toast('Image trop lourde (maximum 6 Mo).'); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { toast('Impossible de lire ce fichier.'); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onerror = function () { toast('Format d\'image non reconnu.'); };
+      img.onload = function () {
+        var max = 800;
+        var w = img.width, h = img.height;
+        if (w > max || h > max) { var ratio = Math.min(max / w, max / h); w = Math.max(1, Math.round(w * ratio)); h = Math.max(1, Math.round(h * ratio)); }
+        var canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   /* ---------- KPIs ---------- */
   function renderKPIs() {
     var low = 0, rupture = 0, value = 0;
@@ -667,15 +704,16 @@ html.dark {
       var catStyle = MI.categoryStyle(it.category);
       var st = MI.statusFor(it);
       var stockColor = st.key === 'ok' ? 'rgb(var(--mgt-foreground))' : 'rgb(var(--mgt-error))';
+      var thumb = it.image
+        ? '<img src="' + esc(it.image) + '" alt="" onerror="this.remove()" style="width:100%;height:100%;object-fit:cover;">'
+        : '<i data-lucide="' + esc(MI.categoryIcon(it.category)) + '" class="w-4 h-4" style="color:' + catStyle.fg + ';"></i>';
       return '<tr data-id="' + esc(it.id) + '">' +
         '<td class="py-3.5">' +
           '<div class="flex items-center gap-3">' +
-            '<div class="flex items-center justify-center w-9 h-9 rounded-lg" style="background:' + catStyle.bg + ';">' +
-              '<i data-lucide="' + esc(MI.categoryIcon(it.category)) + '" class="w-4 h-4" style="color:' + catStyle.fg + ';"></i>' +
-            '</div>' +
+            '<div class="flex items-center justify-center w-9 h-9 rounded-lg overflow-hidden" style="background:' + catStyle.bg + ';">' + thumb + '</div>' +
             '<div class="min-w-0">' +
               '<p class="font-medium text-[rgb(var(--mgt-foreground))] truncate">' + esc(it.name) + '</p>' +
-              '<p class="caption text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(it.supplier || '—') + '</p>' +
+              '<p class="caption text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(it.supplier || '—') + (it.createdAt ? ' · Créé le ' + fmtDate(it.createdAt) : '') + '</p>' +
             '</div>' +
           '</div>' +
         '</td>' +
@@ -718,7 +756,7 @@ html.dark {
           '</div>' +
           '<div>' +
             '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + (isIn ? 'Entrée' : 'Sortie') + ' - ' + esc(m.name) + '</p>' +
-            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(m.time || 'À l\'instant') + ' · ' + esc(m.reason || '') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(fmtDateTime(m.createdAt) || m.time || 'À l\'instant') + ' · ' + esc(m.reason || '') + '</p>' +
           '</div>' +
         '</div>' +
         '<span class="text-sm font-bold tabular-nums" style="color:' + color + ';">' + sign + MI.formatNumber(m.quantity) + ' ' + esc(m.unit || 'unité(s)') + '</span>' +
@@ -752,7 +790,7 @@ html.dark {
           '</div>' +
           '<div class="min-w-0">' +
             '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + esc(o.itemName || o.label) + ' · +' + MI.formatNumber(o.quantity) + ' ' + esc(o.unit || 'unité(s)') + '</p>' +
-            '<p class="caption text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(o.supplier || '') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(o.supplier || '') + (o.createdAt ? ' · ' + fmtDateTime(o.createdAt) : '') + '</p>' +
           '</div>' +
         '</div>' +
         '<div class="flex items-center gap-3">' +
@@ -845,6 +883,7 @@ html.dark {
 
   function openForm(item) {
     var isEdit = !!item;
+    var imageDataUrl = (item && item.image) || '';
     var body = '<div class="grid grid-cols-1 gap-4">' +
       field('Nom du produit', textInput('name', item ? item.name : '', 'Ex. Shampoing hydratant')) +
       field('Catégorie', categorySelect('category', item ? item.category : '')) +
@@ -860,9 +899,14 @@ html.dark {
         field('Prix d\'achat (FCFA)', numberInput('costPrice', item ? item.costPrice : 0, '0')) +
         field('Prix de vente (FCFA)', numberInput('salePrice', item ? item.salePrice : 0, '0')) +
       '</div>' +
+      '<label class="block"><span class="caption font-medium text-[rgb(var(--mgt-foreground))]">Photo du produit</span>' +
+        '<div data-image-preview style="margin-top:6px;' + (imageDataUrl ? '' : 'display:none;') + 'overflow:hidden;border-radius:8px;border:1px solid rgb(var(--mgt-border));background:rgb(var(--mgt-muted));"><img src="' + (imageDataUrl || '') + '" alt="" style="display:block;width:100%;height:140px;object-fit:contain;"></div>' +
+        '<input name="image" type="file" accept="image/*" class="mt-2 w-full text-sm text-[rgb(var(--mgt-muted-foreground))]">' +
+        '<button type="button" data-image-clear style="display:' + (imageDataUrl ? 'inline-block' : 'none') + ';margin-top:6px;padding:4px 10px;border-radius:8px;border:1px solid rgb(var(--mgt-border));background:transparent;color:rgb(var(--mgt-error));font-size:12px;font-weight:500;cursor:pointer;">Supprimer la photo</button>' +
+      '</label>' +
     '</div>';
 
-    modalShell(isEdit ? 'Modifier la référence' : 'Nouvelle référence', body, 'Enregistrer', function (overlay) {
+    var overlay = modalShell(isEdit ? 'Modifier la référence' : 'Nouvelle référence', body, 'Enregistrer', function (overlay) {
       var get = function (n) { var el = overlay.querySelector('[name="' + n + '"]'); return el ? el.value : ''; };
       var name = String(get('name')).trim();
       if (!name) { toast('Le nom est requis.'); return; }
@@ -876,6 +920,7 @@ html.dark {
         costPrice: parseFloat(get('costPrice')) || 0,
         salePrice: parseFloat(get('salePrice')) || 0,
         supplier: get('supplier') || '',
+        image: imageDataUrl,
         vendorId: vendorId,
         vendorName: vendorName
       };
@@ -883,6 +928,37 @@ html.dark {
         closeModal(overlay);
         reload().then(function () { toast(isEdit ? 'Référence modifiée.' : 'Référence ajoutée.'); });
       }).catch(function () { toast('Erreur lors de l\'enregistrement.'); });
+    });
+
+    // Upload de la photo : redimensionnée en base64 puis prévisualisée.
+    var imageInput = overlay.querySelector('[name="image"]');
+    var imagePreview = overlay.querySelector('[data-image-preview]');
+    var imageClear = overlay.querySelector('[data-image-clear]');
+    function updateImagePreview() {
+      var img = imagePreview.querySelector('img');
+      if (imageDataUrl) {
+        img.src = imageDataUrl;
+        imagePreview.style.display = '';
+        imageClear.style.display = 'inline-block';
+      } else {
+        img.src = '';
+        imagePreview.style.display = 'none';
+        imageClear.style.display = 'none';
+      }
+    }
+    imageInput.addEventListener('change', function () {
+      var file = imageInput.files && imageInput.files[0];
+      if (!file) return;
+      readImageAsDataUrl(file, function (url) {
+        imageDataUrl = url;
+        imageInput.value = '';
+        updateImagePreview();
+      });
+    });
+    imageClear.addEventListener('click', function () {
+      imageDataUrl = '';
+      imageInput.value = '';
+      updateImagePreview();
     });
   }
 
@@ -959,7 +1035,7 @@ html.dark {
         return '<div class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[rgb(var(--mgt-border))]">' +
           '<div class="min-w-0">' +
             '<p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">' + (isIn ? 'Entrée' : 'Sortie') + ' - ' + esc(m.name) + '</p>' +
-            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(m.time || '') + ' · ' + esc(m.reason || '') + '</p>' +
+            '<p class="caption text-[rgb(var(--mgt-muted-foreground))]">' + esc(fmtDateTime(m.createdAt) || m.time || '') + ' · ' + esc(m.reason || '') + '</p>' +
           '</div>' +
           '<span class="text-sm font-bold tabular-nums shrink-0" style="color:' + color + ';">' + sign + MI.formatNumber(m.quantity) + ' ' + esc(m.unit || 'unité(s)') + '</span>' +
         '</div>';

@@ -1422,7 +1422,8 @@ function linkInventaireToCatalogue() {
       vendorName: String(inv.vendorName || ''),
       threshold: Number(inv.threshold) || 0,
       supplier: String(inv.supplier || ''),
-      costPrice: Number(inv.costPrice) || 0
+      costPrice: Number(inv.costPrice) || 0,
+      createdAt: new Date().toISOString()
     };
     ensureProductFloor(p);
     catalogue.push(p);
@@ -6946,9 +6947,10 @@ function handleHttp(req, res) {
         if (body.id) {
           const idx = catalogue.findIndex(function (x) { return x.id === body.id; });
           if (idx >= 0) { catalogue[idx] = Object.assign({}, catalogue[idx], p, { id: body.id }); ensureProductFloor(catalogue[idx]); }
-          else { p.id = String(body.id); ensureProductFloor(p); catalogue.push(p); }
+          else { p.id = String(body.id); p.createdAt = new Date().toISOString(); ensureProductFloor(p); catalogue.push(p); }
         } else {
           p.id = rand();
+          p.createdAt = new Date().toISOString();
           ensureProductFloor(p);
           catalogue.push(p);
         }
@@ -6999,7 +7001,8 @@ function handleHttp(req, res) {
           quantity: quantity,
           unit: item ? item.unit : String(body.unit || 'unité'),
           reason: String(body.reason || (type === 'entree' ? 'Réapprovisionnement' : 'Sortie de stock')),
-          time: 'À l\'instant'
+          time: 'À l\'instant',
+          createdAt: new Date().toISOString()
         };
         // Ajuste le stock du produit du Catalogue (source unique) et met à jour
         // sa disponibilité.
@@ -7107,12 +7110,13 @@ function handleHttp(req, res) {
           unit: String(body.unit || (existing ? existing.unit : 'unité')),
           category: String(body.category || (existing ? existing.category : 'accessoires')),
           available: stock > 0,
-          image: existing ? String(existing.image || '') : String(body.image || ''),
+          image: body.image != null ? String(body.image || '') : (existing ? String(existing.image || '') : ''),
           vendorId: String(body.vendorId || (existing ? existing.vendorId : '')),
           vendorName: String(body.vendorName || (existing ? existing.vendorName : '')),
           threshold: Math.max(0, Number(body.threshold) || 0),
           supplier: String(body.supplier || ''),
-          costPrice: Number(body.costPrice) || 0
+          costPrice: Number(body.costPrice) || 0,
+          createdAt: existing ? (existing.createdAt || new Date().toISOString()) : new Date().toISOString()
         };
         if (existing) { p.floorPrice = existing.floorPrice; p.negotiable = existing.negotiable; }
         if (body.floorPrice != null && Number(body.floorPrice) > 0) p.floorPrice = Math.round(Number(body.floorPrice));
