@@ -653,7 +653,11 @@ html.dark {
     return list.slice().sort(function (a, b) {
       if (sortMode === 'views') return (Number(b.views) || 0) - (Number(a.views) || 0);
       if (sortMode === 'likes') return (Number(b.likes) || 0) - (Number(a.likes) || 0);
-      return 0;
+      // 'recent' : plus récentes d'abord (par date d'ajout).
+      var at = a && a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      var bt = b && b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (isNaN(at)) at = 0; if (isNaN(bt)) bt = 0;
+      return bt - at;
     });
   }
 

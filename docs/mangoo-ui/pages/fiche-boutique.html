@@ -1949,7 +1949,14 @@ window.__mgtInitBoutique = function () {
     var grid = document.getElementById('gallery-grid');
     var empty = document.getElementById('gallery-empty');
     if (!grid) return;
-    photos = Array.isArray(photos) ? photos : [];
+    photos = Array.isArray(photos) ? photos.slice() : [];
+    // Photos « en avant » épinglées en tête de la galerie publique.
+    photos.sort(function (a, b) {
+      var af = !!(a && a.featured);
+      var bf = !!(b && b.featured);
+      if (af !== bf) return af ? -1 : 1;
+      return 0;
+    });
     grid.innerHTML = '';
     photos.forEach(function (p) {
       if (!p) return;
@@ -1957,8 +1964,11 @@ window.__mgtInitBoutique = function () {
       var media = (p.image && String(p.image).trim())
         ? '<img src="' + esc(p.image) + '" alt="' + esc(label) + '" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">'
         : '<div class="flex items-center justify-center h-full w-full" style="background-color: rgb(var(--mgt-muted));"><i data-lucide="image" class="h-10 w-10" style="color: rgb(var(--mgt-muted-foreground));"></i></div>';
+      var badge = p.featured
+        ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(232,97,12,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="star" class="h-3.5 w-3.5" style="fill: currentColor;"></i>En avant</span>'
+        : '';
       grid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-muted)); box-shadow: var(--mgt-shadow-sm);">' +
-        '<div class="relative h-56 md:h-72 rounded-lg overflow-hidden" style="border-radius: var(--mgt-radius-md);">' + media + '</div>' +
+        '<div class="relative h-56 md:h-72 rounded-lg overflow-hidden" style="border-radius: var(--mgt-radius-md);">' + media + badge + '</div>' +
         '<div class="absolute bottom-0 left-0 right-0 p-4 rounded-b-md" style="background: linear-gradient(transparent, rgba(15,23,42,.6)); border-radius: 0 0 var(--mgt-radius-md) var(--mgt-radius-md);">' +
           '<span class="caption font-medium" style="color: white; font-family: var(--mgt-font-sans);">' + esc(label) + '</span>' +
         '</div>' +
