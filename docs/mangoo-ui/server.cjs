@@ -7539,6 +7539,15 @@ function handleHttp(req, res) {
         } else {
           user = findUserByIdentifier(identifier);
           if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte introuvable.' })); return; }
+          // Sécurité : les comptes privilégiés (admin, support) ne se connectent
+          // JAMAIS sans secret. Le mode « auto » (téléphone seul) reste réservé
+          // aux comptes utilisateurs ; admin/support doivent passer par le mot de
+          // passe (mode password) ou le PIN (mode pin).
+          if (user.role === 'admin' || isSupportAccount(user)) {
+            res.writeHead(401, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Compte protégé : connexion par mot de passe ou PIN requise.' }));
+            return;
+          }
           ok = true;
         }
       } else if (mode === 'pin') {
