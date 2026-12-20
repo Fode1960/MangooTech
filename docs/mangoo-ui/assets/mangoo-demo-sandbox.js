@@ -36,7 +36,12 @@
     overlay[k] = { added: [], removed: [], updated: {} };
   });
 
+  // Neutralisé en production : plus aucune donnée fictive n'est injectée via
+  // `?demo=`. Basculer sur `true` uniquement pour un aperçu public hors prod.
+  var DEMO_ENABLED = false;
+
   function readUrlDemo() {
+    if (!DEMO_ENABLED) return null;
     try {
       var m = /[?&]demo=(prestataire|boutique|vendeur|1)\b/.exec(location.search);
       if (!m) return null;

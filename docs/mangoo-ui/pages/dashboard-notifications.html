@@ -702,6 +702,7 @@ html.dark {
         postRead({ id: id });
         renderList();
         updateKPIs();
+        applyFilter(currentFilter);
       }
 
       function markAllRead() {
@@ -710,6 +711,7 @@ html.dark {
         postRead({ all: true });
         renderList();
         updateKPIs();
+        applyFilter(currentFilter);
       }
 
       function wireItems() {

@@ -721,11 +721,14 @@ html.dark {
         if (feedback) { feedback.className = 'caption mt-3 text-[rgb(var(--mgt-error))]'; feedback.textContent = 'Service indisponible, réessayez dans un instant.'; }
         return;
       }
-      MangooVendorConfig.patch('parrainage', { appliedCode: code }).then(function () {
-        currentConfig = currentConfig || {};
-        currentConfig.parrainage = currentConfig.parrainage || {};
-        currentConfig.parrainage.appliedCode = code;
-        if (feedback) { feedback.className = 'caption mt-3 text-[rgb(var(--mgt-success))] font-semibold'; feedback.textContent = 'Code « ' + code + ' » enregistré. Votre avantage de bienvenue est activé.'; }
+      MangooVendorConfig.applyReferral(code).then(function (res) {
+        if (res && res.ok) {
+          currentConfig = res.config || currentConfig;
+          render();
+          if (feedback) { feedback.className = 'caption mt-3 text-[rgb(var(--mgt-success))] font-semibold'; feedback.textContent = 'Code « ' + code + ' » validé. Votre avantage de bienvenue est activé.'; }
+        } else {
+          if (feedback) { feedback.className = 'caption mt-3 text-[rgb(var(--mgt-error))]'; feedback.textContent = (res && res.error) || 'Code de parrainage invalide.'; }
+        }
       }).catch(function () {
         if (feedback) { feedback.className = 'caption mt-3 text-[rgb(var(--mgt-error))]'; feedback.textContent = 'Erreur de connexion, réessayez.'; }
       });

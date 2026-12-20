@@ -9069,6 +9069,63 @@ function handleHttp(req, res) {
           res.end(JSON.stringify({ ok: true, config: doc }));
           return;
         }
+        // Applique un code de parrainage reçu. Contrairement à l'ancien patch
+        // client (qui acceptait n'importe quelle chaîne), le serveur vérifie que
+        // le code correspond réellement au code actif d'un autre vendeur, et
+        // refuse l'auto-parrainage ainsi que la double application.
+        if (action === 'apply-referral' && body.code) {
+          const raw = String(body.code).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (!raw) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Code de parrainage manquant.' }));
+            return;
+          }
+          const ownCode = (doc.parrainage && doc.parrainage.code) ? String(doc.parrainage.code).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+          if (ownCode && ownCode === raw) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Vous ne pouvez pas utiliser votre propre code.' }));
+            return;
+          }
+          const applied = (doc.parrainage && doc.parrainage.appliedCode) ? String(doc.parrainage.appliedCode).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+          if (applied) {
+            res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Un code de parrainage est déjà appliqué à ce compte.' }));
+            return;
+          }
+          let sponsorId = '';
+          let sponsorDoc = null;
+          let sponsorName = '';
+          Object.keys(vendorConfig).forEach(function (sid) {
+            if (sponsorDoc) return;
+            const c = vendorConfig[sid];
+            const ccode = (c && c.parrainage && c.parrainage.code) ? String(c.parrainage.code).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+            if (ccode && ccode === raw && canonicalRoutingId(sid) !== vendor) {
+              sponsorId = canonicalRoutingId(sid);
+              sponsorDoc = c;
+              const p = (c && c.profile) || {};
+              sponsorName = p.enseigne || c.vendorName || '';
+            }
+          });
+          if (!sponsorDoc) {
+            res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Code de parrainage invalide.' }));
+            return;
+          }
+          doc.parrainage = Object.assign({}, doc.parrainage || {}, {
+            appliedCode: String(body.code).trim().toUpperCase(),
+            appliedAt: new Date().toISOString(),
+            sponsorVendorId: sponsorId,
+            sponsorName: sponsorName
+          });
+          sponsorDoc.parrainage = Object.assign({}, sponsorDoc.parrainage || {});
+          sponsorDoc.parrainage.invited = (Number(sponsorDoc.parrainage.invited) || 0) + 1;
+          sponsorDoc.updatedAt = new Date().toISOString();
+          doc.updatedAt = new Date().toISOString();
+          saveVendorConfig();
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, config: doc, sponsorName: sponsorName }));
+          return;
+        }
         if (action === 'set-verification' && body.status) {
           const targetVendorId = String(body.targetVendorId || body.vendorId || body.vendor || vendor);
           const targetDoc = vendorConfigFor(targetVendorId);

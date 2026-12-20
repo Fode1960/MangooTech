@@ -540,7 +540,9 @@ html.dark {
       }
       var endMs = parseInt(label.getAttribute('data-end-ms'), 10);
       if (!endMs) {
-        endMs = Date.now() + days * 86400000;
+        var createdMs = parseInt(label.getAttribute('data-created-at'), 10);
+        var start = (createdMs && createdMs > 0) ? createdMs : Date.now();
+        endMs = start + days * 86400000;
         label.setAttribute('data-end-ms', String(endMs));
       }
       var ms = endMs - Date.now();
@@ -627,11 +629,12 @@ html.dark {
     el.innerHTML = list.map(function(c){
       var days = c.durationDays || 0;
       var label = c.label || '';
+      var createdMs = c.createdAt ? new Date(c.createdAt).getTime() : '';
       return '<div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg border border-[rgb(var(--mgt-border))] hover:border-[rgb(var(--mgt-primary))] transition-colors">'
         + '<div class="flex items-center gap-3">'
         + '<div class="flex items-center justify-center w-11 h-11 rounded-xl bg-[rgb(var(--mgt-primary-50))]"><i data-lucide="ticket" class="w-5 h-5 text-[rgb(var(--mgt-primary))]"></i></div>'
         + '<div><p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))]">' + (c.code || '') + '</p>'
-        + '<p class="caption text-[rgb(var(--mgt-muted-foreground))] js-expire-label" data-expire-days="' + days + '" data-base="' + label + '">' + label + ' · expire dans ' + days + ' j</p>'
+        + '<p class="caption text-[rgb(var(--mgt-muted-foreground))] js-expire-label" data-expire-days="' + days + '" data-created-at="' + createdMs + '" data-base="' + label + '">' + label + ' · expire dans ' + days + ' j</p>'
         + '</div></div>'
         + '<div class="flex items-center gap-4">'
         + '<div class="text-right"><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">' + (c.uses || 0) + '</p><p class="caption text-[rgb(var(--mgt-muted-foreground))]">utilisations</p></div>'

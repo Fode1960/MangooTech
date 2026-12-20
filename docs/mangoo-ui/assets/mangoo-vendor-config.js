@@ -47,6 +47,12 @@
     return post({ action: 'set-plan', vendorId: vendorId(), plan: plan });
   }
 
+  // Valide et applique un code de parrainage reçu : le serveur vérifie que le
+  // code correspond au code actif d'un autre vendeur (pas un simple enregistrement local).
+  function applyReferral(code) {
+    return post({ action: 'apply-referral', vendorId: vendorId(), code: code });
+  }
+
   function setVerification(status, note) {
     return post({ action: 'set-verification', vendorId: vendorId(), status: status, note: note });
   }
@@ -133,6 +139,7 @@
     patch: patch,
     save: save,
     setPlan: setPlan,
+    applyReferral: applyReferral,
     setVerification: setVerification,
     setVendorVerification: setVendorVerification,
     toggleOnline: toggleOnline,
