@@ -573,17 +573,56 @@ html.dark {
       .catch(function () { callsList = []; });
   }
 
-  function computeMetrics(startMs, endMs) {
+  // Somme des vues/clics par jour, sur les `days` derniers jours (identique à Performance).
+  function sumByDay(buckets, days) {
+    if (!buckets) return null;
+    var cutoffKey = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+    var sum = 0;
+    Object.keys(buckets).forEach(function (day) {
+      if (day >= cutoffKey) sum += Number(buckets[day]) || 0;
+    });
+    return sum;
+  }
+
+  // Somme des vues/clics sur une plage de dates explicite (rapport personnalisé).
+  function sumByDayRange(buckets, startMs, endMs) {
+    if (!buckets) return null;
+    var startKey = startMs ? new Date(startMs).toISOString().slice(0, 10) : null;
+    var endKey = endMs ? new Date(endMs).toISOString().slice(0, 10) : null;
+    var sum = 0;
+    Object.keys(buckets).forEach(function (day) {
+      if (startKey && day < startKey) return;
+      if (endKey && day > endKey) return;
+      sum += Number(buckets[day]) || 0;
+    });
+    return sum;
+  }
+
+  function computeMetrics(range) {
+    var startMs = range.startMs;
+    var endMs = range.endMs;
     var orders = ordersList.filter(function (o) { return !isCancelled(o) && inRange(o && o.createdAt, startMs, endMs); });
     var commandes = orders.length;
     var ca = orders.reduce(function (s, o) { return s + (Number(o.total) || 0); }, 0);
     var panier = commandes ? Math.round(ca / commandes) : 0;
     var appels = callsList.filter(function (c) { return c && c.direction === 'in' && inRange(c && c.at, startMs, endMs); }).length;
-    var revs = Array.isArray(cfg.reviews) ? cfg.reviews : [];
-    var avis = revs.filter(function (r) { return inRange(r && r.createdAt, startMs, endMs); }).length;
+    var revs = Array.isArray(cfg.reviews) ? cfg.reviews : null;
+    var avis;
+    if (revs) avis = revs.filter(function (r) { return inRange(r && r.createdAt, startMs, endMs); }).length;
+    else avis = Number(cfg.ratingCount) || 0;
     var a = cfg.analytics || {};
-    var vues = Number(a.views) || 0;
-    var clics = Number(a.clicks) || 0;
+    var vues, clics;
+    if (range.rolling) {
+      vues = sumByDay(a.viewsByDay, range.days);
+      if (vues == null) vues = Number(a.views) || 0;
+      clics = sumByDay(a.clicksByDay, range.days);
+      if (clics == null) clics = Number(a.clicks) || 0;
+    } else {
+      vues = sumByDayRange(a.viewsByDay, startMs, endMs);
+      if (vues == null) vues = Number(a.views) || 0;
+      clics = sumByDayRange(a.clicksByDay, startMs, endMs);
+      if (clics == null) clics = Number(a.clicks) || 0;
+    }
     return { commandes: commandes, ca: ca, panier: panier, appels: appels, avis: avis, vues: vues, clics: clics };
   }
 
@@ -619,9 +658,29 @@ html.dark {
     });
   }
 
+  var customRange = false;
+
+  function currentRange() {
+    if (!customRange) {
+      var days = Number(currentPeriod) || 30;
+      return { days: days, startMs: Date.now() - days * 86400000, endMs: Date.now(), rolling: true };
+    }
+    var start = document.getElementById('report-start');
+    var end = document.getElementById('report-end');
+    var startMs = (start && start.value) ? Date.parse(start.value) : (Date.now() - 30 * 86400000);
+    var endMs = (end && end.value) ? (Date.parse(end.value) + 86399000) : Date.now();
+    return { days: null, startMs: startMs, endMs: endMs, rolling: false };
+  }
+
+  ['report-start', 'report-end'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', function () { customRange = true; });
+  });
+
   buttons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       currentPeriod = btn.getAttribute('data-period');
+      customRange = false;
       setActive(currentPeriod);
       prefillDates(currentPeriod);
     });
@@ -670,6 +729,13 @@ html.dark {
   function downloadPdf(filename, title, lines) {
     function escPdf(s) {
       s = String(s == null ? '' : s);
+      // Caractères hors Latin-1 (WinAnsi) remplacés par des équivalents ASCII.
+      s = s.replace(/\u2192/g, '->')
+           .replace(/[\u2013\u2014]/g, '-')
+           .replace(/[\u2018\u2019]/g, "'")
+           .replace(/[\u201c\u201d]/g, '"')
+           .replace(/\u2026/g, '...')
+           .replace(/\u20ac/g, 'EUR');
       var out = '';
       for (var i = 0; i < s.length; i++) {
         var code = s.charCodeAt(i);
@@ -683,7 +749,7 @@ html.dark {
 
     var contentParts = [];
     contentParts.push('BT /F1 18 Tf 50 790 Td (' + escPdf(title) + ') Tj ET');
-    contentParts.push('BT /F1 9 Tf 50 768 Td (' + escPdf('MangooTech - Rapport d\'activite') + ') Tj ET');
+    contentParts.push('BT /F1 9 Tf 50 768 Td (' + escPdf('MangooTech - Rapport d\'activité') + ') Tj ET');
     var y = 730;
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i];
@@ -698,7 +764,7 @@ html.dark {
       '<< /Type /Catalog /Pages 2 0 R >>',
       '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
       '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
       '<< /Length ' + contentLen + ' >>\nstream\n' + content + '\nendstream'
     ];
 
@@ -901,10 +967,11 @@ html.dark {
       var start = document.getElementById('report-start');
       var end = document.getElementById('report-end');
       var typeVal = type ? type.value : 'Performance globale';
-      var startMs = (start && start.value) ? Date.parse(start.value) : (Date.now() - 30 * 86400000);
-      var endMs = (end && end.value) ? (Date.parse(end.value) + 86399000) : Date.now();
-      var m = computeMetrics(startMs, endMs);
-      var periodLabel = (start && start.value ? start.value : '') + (end && end.value ? ' → ' + end.value : '');
+      var range = currentRange();
+      var m = computeMetrics(range);
+      var periodLabel = range.rolling
+        ? (Number(currentPeriod) || 30) + ' derniers jours'
+        : ((start && start.value ? start.value : '') + (end && end.value ? ' → ' + end.value : ''));
       if (!periodLabel) periodLabel = '30 derniers jours';
       var rec = {
         id: 'rpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
