@@ -7243,6 +7243,29 @@ function handleHttp(req, res) {
     res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
     return;
   }
+  // Engagement public de la galerie : comptage réel des vues et des « j'aime ».
+  if (urlPath === '/galerie/engage') {
+    if (req.method !== 'POST') {
+      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
+      return;
+    }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      const id = body && body.id;
+      const action = body && body.action;
+      const photo = galerie.find(function (g) { return g && g.id === id; });
+      if (!photo) { res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: 'photo introuvable' })); return; }
+      if (action === 'view') photo.views = Math.max(0, Number(photo.views) || 0) + 1;
+      else if (action === 'like') photo.likes = Math.max(0, Number(photo.likes) || 0) + 1;
+      else if (action === 'unlike') photo.likes = Math.max(0, (Number(photo.likes) || 0) - 1);
+      else { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: 'action invalide' })); return; }
+      saveGalerie();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, views: photo.views, likes: photo.likes }));
+    });
+    return;
+  }
   if (urlPath === '/boosters') {
     if (req.method === 'GET') {
       reconcileBoosters();
