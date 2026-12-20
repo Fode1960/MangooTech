@@ -7921,6 +7921,59 @@ function handleHttp(req, res) {
     return;
   }
 
+  /* -------- Administration : remise à zéro des données de démo -------- */
+  // Purge les journaux de démonstration (appels, commandes boutique) et les
+  // compteurs d'audience (vues/clics) qui alimentaient les KPI du tableau de
+  // bord Performance. Après cette opération, seules les données réellement
+  // produites ensuite sont comptabilisées. Accès réservé aux administrateurs.
+  if (urlPath === '/api/admin/reset-demo') {
+    const adminToken = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || queryParam(req, 'token');
+    const adminUser = userByToken(adminToken);
+    if (!adminUser || adminUser.role !== 'admin') {
+      res.writeHead(401, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Accès réservé aux administrateurs.' }));
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.writeHead(405, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Méthode non autorisée (POST requis).' }));
+      return;
+    }
+
+    const callsBefore = callLog.length;
+    const ordersBefore = boutiqueOrders.length;
+
+    // 1) Historique des appels (KPI « Appels reçus »).
+    callLog = [];
+    saveCallLog();
+
+    // 2) Commandes boutique (KPI « Taux de conversion »).
+    boutiqueOrders = [];
+    saveBoutiqueOrders();
+
+    // 3) Compteurs fictifs des comptes réels (vues, commandes, fidélité…).
+    vendorConfig = sanitizeVendorConfig(vendorConfig);
+
+    // 4) Audience vues/clics de chaque vendeur (dénominateur du taux de conversion).
+    let vendorsReset = 0;
+    Object.keys(vendorConfig).forEach(function (vid) {
+      const doc = vendorConfig[vid];
+      if (!doc || !doc.analytics) return;
+      delete doc.analytics;
+      doc.updatedAt = new Date().toISOString();
+      vendorsReset++;
+    });
+    saveVendorConfig();
+
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify({
+      ok: true,
+      resetAt: new Date().toISOString(),
+      by: adminUser.name || adminUser.email || 'Administrateur',
+      cleared: { calls: callsBefore, orders: ordersBefore, vendors: vendorsReset }
+    }));
+    return;
+  }
   /* -------- Administration : boutiques (comptes au rôle « vendeur ») -------- */
   if (urlPath === '/api/admin/boutiques') {
     // Accès réservé aux administrateurs (token de session).
