@@ -8976,6 +8976,18 @@ function handleHttp(req, res) {
             res.end(JSON.stringify({ ok: false, error: 'Note invalide (entre 1 et 5).' }));
             return;
           }
+          // Un client identifié ne peut noter qu'une seule fois : évite de
+          // gonfler la note moyenne et le nombre d'avis en re-soumettant.
+          const rateClientKey = canonicalRoutingId(String(body.clientId || ''));
+          if (rateClientKey) {
+            const existingReviews = Array.isArray(doc.reviews) ? doc.reviews : [];
+            const already = existingReviews.some(function (x) { return x && canonicalRoutingId(x.clientId) === rateClientKey; });
+            if (already) {
+              res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+              res.end(JSON.stringify({ ok: false, error: 'Vous avez déjà laissé un avis pour cette boutique.' }));
+              return;
+            }
+          }
           const r = doc.ratings || (doc.ratings = { sum: 0, count: 0 });
           r.sum = (Number(r.sum) || 0) + val;
           r.count = (Number(r.count) || 0) + 1;
@@ -9008,6 +9020,15 @@ function handleHttp(req, res) {
           return;
         }
         if (action === 'review-reply') {
+          // Action vendeur : seuls le propriétaire de la boutique peut répondre
+          // à un avis. La session est résolue via cookie/header/query par
+          // userFromReq ; sans session vendeur, la réponse est refusée.
+          const user = userFromReq(req);
+          if (!user || !isSeller(user) || routingIdForUser(user) !== vendor) {
+            res.writeHead(401, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' }));
+            return;
+          }
           const reviewId = String(body.reviewId || '').trim();
           const reply = String(body.reply || '').trim().slice(0, 2000);
           if (!reviewId || !reply) {
@@ -9041,6 +9062,14 @@ function handleHttp(req, res) {
           return;
         }
         if (action === 'remind-reviews') {
+          // Action vendeur : seuls le propriétaire de la boutique peut relancer
+          // ses clients. Refuse toute relance non authentifiée ou croisée.
+          const user = userFromReq(req);
+          if (!user || !isSeller(user) || routingIdForUser(user) !== vendor) {
+            res.writeHead(401, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' }));
+            return;
+          }
           const message = String(body.message || '').trim();
           const defaultMsg = 'Bonjour ! Merci pour votre récente commande chez nous. Votre avis nous aiderait beaucoup : laissez-nous une note en quelques secondes.';
           const text = (message || defaultMsg).slice(0, 4000);
