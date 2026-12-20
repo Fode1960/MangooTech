@@ -7966,13 +7966,28 @@ function handleHttp(req, res) {
     vendorConfig = sanitizeVendorConfig(vendorConfig);
 
     // 6) Audience vues/clics de chaque vendeur (dénominateur du taux de conversion).
+    // 7) Avis clients de démonstration (alimente « Avis reçus » / note moyenne).
     let vendorsReset = 0;
+    let reviewsReset = 0;
     Object.keys(vendorConfig).forEach(function (vid) {
       const doc = vendorConfig[vid];
-      if (!doc || !doc.analytics) return;
-      delete doc.analytics;
-      doc.updatedAt = new Date().toISOString();
-      vendorsReset++;
+      if (!doc) return;
+      let modified = false;
+      if (doc.analytics) {
+        delete doc.analytics;
+        vendorsReset++;
+        modified = true;
+      }
+      if (doc.ratings || doc.rating != null || doc.ratingCount || doc.ratingDistribution || Array.isArray(doc.reviews)) {
+        delete doc.ratings;
+        delete doc.rating;
+        delete doc.ratingCount;
+        delete doc.ratingDistribution;
+        delete doc.reviews;
+        reviewsReset++;
+        modified = true;
+      }
+      if (modified) doc.updatedAt = new Date().toISOString();
     });
     saveVendorConfig();
 
@@ -7981,7 +7996,7 @@ function handleHttp(req, res) {
       ok: true,
       resetAt: new Date().toISOString(),
       by: adminUser.name || adminUser.email || 'Administrateur',
-      cleared: { calls: callsBefore, orders: ordersBefore, notifications: notificationsBefore, vendors: vendorsReset }
+      cleared: { calls: callsBefore, orders: ordersBefore, notifications: notificationsBefore, vendors: vendorsReset, reviews: reviewsReset }
     }));
     return;
   }
