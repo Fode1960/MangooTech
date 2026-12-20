@@ -1925,7 +1925,7 @@ function sanitizeVendorConfig(config) {
     c.ranking = { score: 0, position: 0, positionLabel: '', factors: { boost: 0, verification: 0, avis: 0, completude: 0 } };
     c.fidelite = Object.assign({}, c.fidelite || {}, { members: 0, pointsDistributed: 0, redeemed: 0, retention: 0 });
     c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
-    c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
+    c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', reports: [], schedules: [], periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
     c.support = Object.assign({}, c.support || {}, { openTickets: 0, resolvedTickets: 0, avgResponseHours: 0, articles: 0, tickets: [] });
     c.promotions = Object.assign({}, c.promotions || {}, { ca: 0 });
     if (c.decouverte) {
@@ -7978,6 +7978,7 @@ function handleHttp(req, res) {
     // 7) Avis clients de démonstration (alimente « Avis reçus » / note moyenne).
     let vendorsReset = 0;
     let reviewsReset = 0;
+    let rapportsReset = 0;
     Object.keys(vendorConfig).forEach(function (vid) {
       const doc = vendorConfig[vid];
       if (!doc) return;
@@ -7996,6 +7997,19 @@ function handleHttp(req, res) {
         reviewsReset++;
         modified = true;
       }
+      // Rapports générés / planifiés (liste + compteurs) : repart d'un état
+      // vide pour que le module Rapports ne ré-affiche plus de données démo.
+      const rp = doc.rapports;
+      if (rp && ((Array.isArray(rp.reports) && rp.reports.length) || (Array.isArray(rp.schedules) && rp.schedules.length) || rp.generated || rp.downloads || rp.scheduled)) {
+        rp.reports = [];
+        rp.schedules = [];
+        rp.generated = 0;
+        rp.downloads = 0;
+        rp.scheduled = 0;
+        rp.lastExportAt = '';
+        rapportsReset++;
+        modified = true;
+      }
       if (modified) doc.updatedAt = new Date().toISOString();
     });
     saveVendorConfig();
@@ -8005,7 +8019,7 @@ function handleHttp(req, res) {
       ok: true,
       resetAt: new Date().toISOString(),
       by: adminUser.name || adminUser.email || 'Administrateur',
-      cleared: { calls: callsBefore, orders: ordersBefore, notifications: notificationsBefore, vendors: vendorsReset, reviews: reviewsReset }
+      cleared: { calls: callsBefore, orders: ordersBefore, notifications: notificationsBefore, vendors: vendorsReset, reviews: reviewsReset, rapports: rapportsReset }
     }));
     return;
   }
