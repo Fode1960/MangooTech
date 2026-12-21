@@ -9072,6 +9072,15 @@ function handleHttp(req, res) {
 
         if (action === 'patch' && body.section && body.patch) {
           doc[body.section] = Object.assign({}, doc[body.section] || {}, body.patch);
+          // Soumission de documents de vérification : tant que l'admin n'a pas
+          // statué, le compte passe en « en attente » (15 pts au classement).
+          // On ne dégrade jamais un compte déjà « certifie ».
+          if (body.section === 'verification' && body.patch && Array.isArray(body.patch.documents) && body.patch.documents.length) {
+            const curStatus = (doc.verification && doc.verification.status) || 'non_soumis';
+            if (curStatus === 'non_soumis' || curStatus === 'refuse') {
+              doc.verification.status = 'en_attente';
+            }
+          }
           doc.updatedAt = new Date().toISOString();
           saveVendorConfig();
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
