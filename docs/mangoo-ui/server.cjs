@@ -1831,7 +1831,12 @@ function blankVendorConfig(vendorId) {
 }
 
 function vendorConfigFor(vendorId) {
-  const id = String(vendorId || '');
+  // Canonicalise l'identifiant : certains comptes pro existent en double (un
+  // compte « seed » référencé par la carte/l'annuaire et un compte réel créé par
+  // inscription, ex. DAN Boutique). Toute lecture/écriture doit passer par le
+  // MÊME document canonique, sinon l'approbation admin (écrite sur le compte
+  // réel) ne serait pas visible côté public (lu sur le seed) — cf. ROUTING_ALIASES.
+  const id = canonicalRoutingId(String(vendorId || ''));
   if (!id) return null;
   if (!vendorConfig[id]) {
     // Nouveau compte : démarre avec une config vierge (aucune donnée démo).
