@@ -2621,6 +2621,86 @@ function isInternalVendor(id) {
   return !!(id && INTERNAL_VENDOR_IDS.has(id));
 }
 
+// ---------------------------------------------------------------------------
+// Score de confiance (classement « Top du quartier »)
+// ---------------------------------------------------------------------------
+// Le badge « Vérifié » est un prérequis d'éligibilité (confiance humaine),
+// mais il ne suffit pas à départager les professionnels entre eux. Le score
+// agrège donc 4 signaux objectifs, chacun normalisé sur 100 puis pondéré :
+//   - Qualité produit  (40%) : note moyenne des avis clients (lissage léger)
+//   - Sérieux livraison (25%) : part des commandes livrées vs annulées
+//   - Écoute client     (20%) : réponses envoyées + appels décrochés
+//   - Activité / ventes (15%) : volume de commandes livrées
+// Chaque signal sans données est ramené à 50 (neutre) plutôt qu'à 0, pour ne
+// pas pénaliser un professionnel récent en l'absence d'historique.
+function clamp100(n) {
+  const v = Math.round(Number(n) || 0);
+  return Math.max(0, Math.min(100, v));
+}
+function computeTrustScore(vendorId) {
+  const cid = canonicalRoutingId(vendorId);
+
+  // 1) Qualité produit (avis) — 40 %
+  const agg = reviewsAggregate(cid);
+  let qualite = 50;
+  if (agg.count > 0 && agg.average != null) {
+    // Lissage bayésien léger : un unique avis (même 5★) ne vaut pas une note
+    // parfaite ; il est rapproché d'une moyenne a priori de 3,5/5.
+    const sum = agg.average * agg.count;
+    const priorCount = 5;
+    const priorMean = 3.5;
+    const smoothed = (sum + priorMean * priorCount) / (agg.count + priorCount);
+    qualite = clamp100(((smoothed - 1) / 4) * 100);
+  }
+
+  // 2) Sérieux livraison (commandes boutique) — 25 %
+  const orders = boutiqueOrders.filter(function (o) {
+    return o && canonicalRoutingId(o.vendorId) === cid;
+  });
+  let delivered = 0;
+  let resolved = 0;
+  orders.forEach(function (o) {
+    const s = clientOrderStatus(o);
+    if (s === 'livree') { delivered++; resolved++; }
+    else if (s === 'annulee') { resolved++; }
+  });
+  let livraison = 50;
+  if (resolved > 0) livraison = clamp100((delivered / resolved) * 100);
+
+  // 3) Écoute client (réponses + appels décrochés) — 20 %
+  const replies = chatLog.filter(function (m) {
+    return m && canonicalRoutingId(m.from) === cid;
+  }).length;
+  const answeredCalls = callLog.filter(function (c) {
+    return c && canonicalRoutingId(c.calleeId) === cid && c.status === 'answered';
+  }).length;
+  const interactions = replies + answeredCalls;
+  let ecoute = 50;
+  if (interactions > 0) ecoute = clamp100(interactions * 10);
+
+  // 4) Activité / ventes (commandes livrées) — 15 %
+  let activite = 50;
+  if (delivered > 0) activite = clamp100(delivered * 10);
+
+  const score = clamp100(
+    qualite * 0.40 + livraison * 0.25 + ecoute * 0.20 + activite * 0.15
+  );
+
+  return {
+    score: score,
+    factors: {
+      qualite: qualite,
+      livraison: livraison,
+      ecoute: ecoute,
+      activite: activite
+    },
+    reviewCount: agg.count,
+    orderCount: orders.length,
+    deliveredCount: delivered,
+    responseCount: interactions
+  };
+}
+
 function carteVendors() {
   // Réconcilie l'état des boosters (expiration des badges échus) avant de
   // construire l'annuaire, afin que la carte reflète les badges actifs en
@@ -2706,6 +2786,11 @@ function carteVendors() {
     const reviewCount = agg.count;
     if (agg.count > 0 && agg.average != null) rating = agg.average;
 
+    // Badge « Vérifié » (éligibilité au classement) + score de confiance
+    // composite (qualité produit, livraison, écoute, activité).
+    const verified = !!(cfg && cfg.verification && cfg.verification.status === 'certifie' && cfg.verification.badgeVisible !== false);
+    const trust = computeTrustScore(cid);
+
     list.push({
       id: nextId++,
       vendorId: cid,
@@ -2725,7 +2810,10 @@ function carteVendors() {
       img: safeLogo(profile.logo || profile.cover || ''),
       phone: (knownFix && knownFix.phone) || profile.phone || u.phone || '',
       boosts: activeBoostsFor(u.vendorId || u.id),
-      trialBoosts: trialBoostsFor(u.vendorId || u.id)
+      trialBoosts: trialBoostsFor(u.vendorId || u.id),
+      verified: verified,
+      trustScore: trust.score,
+      trustFactors: trust.factors
     });
   });
   return list;
@@ -6300,6 +6388,24 @@ function handleHttp(req, res) {
       return;
     }
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'méthode non autorisée' }));
+    return;
+  }
+  if (urlPath === '/api/quartier') {
+    if (req.method === 'GET') {
+      // Classement « Top du quartier » : uniquement les professionnels
+      // vérifiés, triés par score de confiance décroissant. Reprend les fiches
+      // de /api/carte (déjà enrichies de `verified` + `trustScore`) et y ajoute
+      // le rang de tête.
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
+      const ranked = carteVendors()
+        .filter(function (v) { return v.verified; })
+        .sort(function (a, b) { return (b.trustScore || 0) - (a.trustScore || 0); })
+        .map(function (v, i) { return Object.assign({}, v, { rank: i + 1 }); });
+      res.end(JSON.stringify({ ok: true, vendors: ranked }));
+      return;
+    }
+    res.writeHead(405, JSON_HEADERS);
     res.end(JSON.stringify({ ok: false, error: 'méthode non autorisée' }));
     return;
   }
