@@ -1340,11 +1340,9 @@ function seedVendorConfig() {
         liveAlerts: true
       },
       verification: {
-        status: 'certifie',
-        badgeLabel: 'Boutique certifiée',
+        status: 'en_attente',
+        badgeLabel: '',
         submittedAt: '2026-07-01T10:00:00.000Z',
-        reviewedAt: '2026-08-19T21:45:36.312Z',
-        reviewerNote: 'Documents conformes, activité vérifiée.',
         documents: [
           { id: 'doc-cni', name: 'Pièce d\'identité', type: 'cni', status: 'valide', uploadedAt: '2026-07-01T10:00:00.000Z' },
           { id: 'doc-rc', name: 'Registre de commerce', type: 'rc', status: 'valide', uploadedAt: '2026-07-01T10:05:00.000Z' }
@@ -1601,7 +1599,12 @@ function blankVendorConfig(vendorId) {
 }
 
 function vendorConfigFor(vendorId) {
-  const id = String(vendorId || '');
+  // Canonicalise l'identifiant : certains comptes pro existent en double (un
+  // compte « seed » référencé par la carte/l'annuaire et un compte réel créé par
+  // inscription, ex. DAN Boutique). Toute lecture/écriture doit passer par le
+  // MÊME document canonique, sinon l'approbation admin (écrite sur le compte
+  // réel) ne serait pas visible côté public (lu sur le seed) — cf. ROUTING_ALIASES.
+  const id = canonicalRoutingId(String(vendorId || ''));
   if (!id) return null;
   if (!vendorConfig[id]) {
     // Nouveau compte : démarre avec une config vierge (aucune donnée démo).
@@ -1660,9 +1663,10 @@ function vendorLogoFor(vendorId) {
 }
 
 // Retire des comptes DAN (boutique + coiffure) toutes les données fictives
-// persistées (revenus, commandes, vues, fidélité, parrainage, note, badge
-// « certifié », stats de découverte…) tout en conservant leur identité réelle
-// (enseigne, adresse, géolocalisation, logo, horaires).
+// persistées (revenus, commandes, vues, fidélité, parrainage, note, stats de
+// découverte…) tout en conservant leur identité réelle (enseigne, adresse,
+// géolocalisation, logo, horaires) ET leur statut de vérification réel : la
+// certification est une décision admin qui doit survivre au redémarrage.
 function sanitizeVendorConfig(config) {
   const REAL_VENDOR_IDS = ['pro-41cafa4bcb31', 'pro-eb10536cd12d'];
   REAL_VENDOR_IDS.forEach(function (vid) {
@@ -1687,7 +1691,6 @@ function sanitizeVendorConfig(config) {
     if (vid === 'pro-41cafa4bcb31' && !(c.profile && c.profile.logo)) {
       c.profile = Object.assign({}, c.profile || {}, { logo: '/assets/dan-boutique-logo.svg' });
     }
-    c.verification = Object.assign({}, c.verification || {}, { status: 'en_attente', badgeLabel: '', badgeVisible: false });
     c.ranking = { score: 0, position: 0, positionLabel: '', factors: { boost: 0, verification: 0, avis: 0, completude: 0 } };
     c.fidelite = Object.assign({}, c.fidelite || {}, { members: 0, pointsDistributed: 0, redeemed: 0, retention: 0 });
     c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
