@@ -108,9 +108,12 @@
     if (window.MangooDemo && window.MangooDemo.inDemo()) return true;
     if (/[?&]demo=(prestataire|boutique|vendeur|1)\b/.test(location.search)) return true;
     var s = readSession();
-    // L'annuaire est un prototype consultable même sans session (aperçu canvas /
-    // iframe) : il ne doit pas rediriger, sinon la liste apparaît « vide ».
-    var guestPages = ['annuaire-prestataires.html', 'annuaire.html'];
+    // Pages consultables sans session :
+    //   - l'annuaire est un prototype public (aperçu canvas / iframe) : il ne
+    //     doit pas rediriger, sinon la liste apparaît « vide » ;
+    //   - le classement est un aperçu public (leaderboard du quartier + barème),
+    //     calculé côté serveur indépendamment de toute connexion.
+    var guestPages = ['annuaire-prestataires.html', 'annuaire.html', 'dashboard-classement.html'];
     var isGuestPage = guestPages.indexOf(currentPageName()) >= 0;
     if (!s.token || !s.user) {
       if (isGuestPage) return true;
