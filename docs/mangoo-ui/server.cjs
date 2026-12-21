@@ -8164,7 +8164,14 @@ function handleHttp(req, res) {
     const boutiqueUsers = users.filter(function (u) { return u.role === 'vendeur'; });
 
     function adminStatusOf(doc) {
-      if (doc.admin && doc.admin.status) return doc.admin.status;
+      const adminStatus = doc.admin && doc.admin.status;
+      // Suspension / fermeture administratives priment toujours : ce sont des
+      // décisions manuelles de cycle de vie distinctes de la vérification.
+      if (adminStatus === 'suspendue' || adminStatus === 'fermee') return adminStatus;
+      // Sinon, c'est la vérification qui décide : un compte non certifié
+      // (nouvelle soumission en attente, ou refusé) doit apparaître « en
+      // attente » pour pouvoir être approuvé, même si `admin.status` gardait
+      // encore « active » d'une précédente approbation.
       const v = doc.verification && doc.verification.status;
       return v === 'certifie' ? 'active' : 'en_attente';
     }
