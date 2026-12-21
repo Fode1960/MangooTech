@@ -3289,6 +3289,7 @@ function computeLeaderboard(currentVendorId) {
     const rating = (doc && doc.rating != null) ? Number(doc.rating) : 0;
     const reviews = Array.isArray(doc && doc.reviews) ? doc.reviews : [];
     const name = String(profile.enseigne || u.enseigne || u.name || 'Professionnel').replace(/\s+/g, ' ').trim();
+    const vstatus = (doc && doc.verification && doc.verification.status) || 'non_soumis';
     buckets[bucket].push({
       vendorId: canonicalRoutingId(vid),
       name: name,
@@ -3297,6 +3298,7 @@ function computeLeaderboard(currentVendorId) {
       rating: rating ? rating.toFixed(1) : '—',
       reviews: reviews.length,
       points: ranking.score,
+      certified: vstatus === 'certifie',
       you: canonicalRoutingId(vid) === me
     });
   });

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="fr" class="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Top du quartier — MangooTech</title>
+<style>
+  :root {
+    --mgt-primary: 26 92 42;
+    --mgt-primary-50: 232 245 233;
+    --mgt-primary-100: 200 230 201;
+    --mgt-primary-300: 129 199 134;
+    --mgt-primary-700: 38 112 42;
+    --mgt-primary-foreground: 255 255 255;
+    --mgt-accent: 232 97 12;
+    --mgt-accent-50: 255 243 224;
+    --mgt-accent-foreground: 255 255 255;
+    --mgt-background: 255 255 255;
+    --mgt-foreground: 15 23 42;
+    --mgt-card: 255 255 255;
+    --mgt-muted: 248 250 252;
+    --mgt-muted-foreground: 100 116 139;
+    --mgt-border: 226 232 240;
+    --mgt-success: 129 199 134;
+    --mgt-success-foreground: 255 255 255;
+    --mgt-shadow-sm: 0 1px 2px rgba(15 23 42 / .05), 0 1px 1px rgba(15 23 42 / .03);
+    --mgt-shadow-md: 0 8px 24px -8px rgba(15 23 42 / .18);
+    --mgt-radius-md: 8px;
+    --mgt-radius-lg: 16px;
+    --mgt-radius-full: 9999px;
+    --mgt-font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: var(--mgt-font-sans);
+    background: rgb(var(--mgt-muted));
+    color: rgb(var(--mgt-foreground));
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { text-decoration: none; color: inherit; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgb(var(--mgt-primary));
+    color: rgb(var(--mgt-primary-foreground));
+    border-bottom: 1px solid rgb(var(--mgt-primary-700));
+    box-shadow: var(--mgt-shadow-sm);
+  }
+  .topbar-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .topbar-brand img { width: 36px; height: 36px; border-radius: var(--mgt-radius-md); object-fit: cover; }
+  .topbar-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: var(--mgt-radius-full);
+    background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.24);
+    color: rgb(var(--mgt-primary-foreground));
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .topbar-back:hover { background: rgba(255,255,255,.22); }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  .hero { text-align: center; margin-bottom: 28px; }
+  .hero .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: rgb(var(--mgt-accent));
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    margin: 10px 0 8px;
+    font-size: 30px;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  .hero p { margin: 0 auto; max-width: 620px; color: rgb(var(--mgt-muted-foreground)); font-size: 15px; line-height: 1.6; }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 26px 0 24px;
+  }
+  .tab {
+    border: 1px solid rgb(var(--mgt-border));
+    background: rgb(var(--mgt-card));
+    color: rgb(var(--mgt-muted-foreground));
+    padding: 9px 16px;
+    border-radius: var(--mgt-radius-full);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .15s ease;
+  }
+  .tab:hover { border-color: rgb(var(--mgt-primary-300)); color: rgb(var(--mgt-foreground)); }
+  .tab.active {
+    background: rgb(var(--mgt-primary));
+    color: rgb(var(--mgt-primary-foreground));
+    border-color: rgb(var(--mgt-primary));
+  }
+
+  .empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: rgb(var(--mgt-muted-foreground));
+  }
+
+  .podium {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 26px;
+  }
+  .podium-card {
+    position: relative;
+    background: rgb(var(--mgt-card));
+    border: 1px solid rgb(var(--mgt-border));
+    border-radius: var(--mgt-radius-lg);
+    padding: 22px 16px 18px;
+    text-align: center;
+    box-shadow: var(--mgt-shadow-sm);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .podium-card:hover { transform: translateY(-3px); box-shadow: var(--mgt-shadow-md); }
+  .podium-card.rank1 { border-color: rgb(var(--mgt-accent)); background: linear-gradient(180deg, #fff 0%, rgb(var(--mgt-accent-50)) 100%); }
+  .podium-card.rank2 { background: linear-gradient(180deg, #fff 0%, rgb(var(--mgt-muted)) 100%); }
+  .podium-medal {
+    position: absolute;
+    top: -13px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: #fff;
+    box-shadow: var(--mgt-shadow-sm);
+  }
+  .rank1 .podium-medal { background: rgb(var(--mgt-accent)); }
+  .rank2 .podium-medal { background: #94a3b8; }
+  .rank3 .podium-medal { background: #b9825b; }
+  .podium-avatar {
+    width: 52px;
+    height: 52px;
+    margin: 8px auto 10px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 16px;
+    background: rgb(var(--mgt-primary));
+  }
+  .podium-name { font-weight: 700; font-size: 16px; margin: 0 0 2px; }
+  .podium-meta { color: rgb(var(--mgt-muted-foreground)); font-size: 12.5px; margin: 0 0 10px; }
+  .podium-points {
+    display: inline-block;
+    background: rgb(var(--mgt-primary-50));
+    color: rgb(var(--mgt-primary-700));
+    font-weight: 800;
+    font-size: 18px;
+    padding: 5px 14px;
+    border-radius: var(--mgt-radius-full);
+  }
+
+  .cert-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgb(var(--mgt-success));
+    color: rgb(var(--mgt-success-foreground));
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--mgt-radius-full);
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    background: rgb(var(--mgt-card));
+    border: 1px solid rgb(var(--mgt-border));
+    border-radius: var(--mgt-radius-md);
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .row:hover { border-color: rgb(var(--mgt-primary-300)); transform: translateX(2px); }
+  .row-rank {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .row-rank.top { color: #fff; background: rgb(var(--mgt-accent)); }
+  .row-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    background: rgb(var(--mgt-primary-300));
+    flex-shrink: 0;
+  }
+  .row-main { flex: 1; min-width: 0; }
+  .row-name { font-weight: 600; font-size: 14.5px; }
+  .row-meta { color: rgb(var(--mgt-muted-foreground)); font-size: 12.5px; margin-top: 1px; }
+  .row-points { font-weight: 800; font-size: 15px; color: rgb(var(--mgt-primary-700)); flex-shrink: 0; }
+  .row-points small { font-weight: 600; color: rgb(var(--mgt-muted-foreground)); }
+
+  .note {
+    margin-top: 28px;
+    padding: 14px 18px;
+    border-radius: var(--mgt-radius-md);
+    background: rgb(var(--mgt-primary-50));
+    color: rgb(var(--mgt-primary-700));
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 640px) {
+    .podium { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 24px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="./carte.html" class="topbar-brand">
+      <img src="../assets/favicon.png" alt="MangooTech">
+      <span>Mangoo<span style="font-weight:300;opacity:.75;">Tech</span></span>
+    </a>
+    <a href="./carte.html" class="topbar-back">
+      <i data-lucide="arrow-left" style="width:15px;height:15px;"></i> Carte
+    </a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow"><i data-lucide="trophy" style="width:16px;height:16px;"></i> Signe de confiance</span>
+    <h1>Top du quartier</h1>
+    <p>Les boutiques et prestataires les mieux notés, certifiés et les plus complets. Un score élevé reflète leur sérieux et leur fiabilité.</p>
+  </section>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-cat="beaute">Beauté &amp; Soins</button>
+    <button class="tab" data-cat="restauration">Restauration</button>
+    <button class="tab" data-cat="boutiques">Boutiques</button>
+  </div>
+
+  <section id="podium" class="podium" aria-live="polite"></section>
+  <section id="list" class="list" aria-live="polite"></section>
+
+  <div class="note">
+    <strong>Comment se calcule le score ?</strong> Vérification (30 pts) + Avis clients (25 pts) + Boosters (25 pts) + Complétude du profil (20 pts). Le badge <span class="cert-badge"><i data-lucide="shield-check" style="width:12px;height:12px;"></i> Certifié</span> indique qu'une boutique a été contrôlée et approuvée par MangooTech.
+  </div>
+</main>
+
+<script src="../assets/lucide.min.js"></script>
+<script>
+(function () {
+  var CATS = {
+    beaute: 'Beauté & Soins',
+    restauration: 'Restauration',
+    boutiques: 'Boutiques'
+  };
+  var leaderboard = null;
+  var active = 'beaute';
+  if (window.lucide) window.lucide.createIcons();
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function ficheUrl(e) {
+    var page = e.type === 'Boutique' ? 'fiche-boutique.html' : 'fiche.html';
+    return page + '?vendorId=' + encodeURIComponent(e.vendorId || '');
+  }
+
+  function certBadge(e) {
+    return e.certified ? '<span class="cert-badge"><i data-lucide="shield-check" style="width:12px;height:12px;"></i> Certifié</span>' : '';
+  }
+
+  function renderPodium(entries) {
+    var el = document.getElementById('podium');
+    if (!el) return;
+    var top = entries.slice(0, 3);
+    if (!top.length) { el.innerHTML = ''; return; }
+    el.innerHTML = top.map(function (e, i) {
+      var rankClass = i === 0 ? 'rank1' : (i === 1 ? 'rank2' : 'rank3');
+      return '<a class="podium-card ' + rankClass + '" href="' + esc(ficheUrl(e)) + '">' +
+        '<span class="podium-medal">' + (i + 1) + '</span>' +
+        '<div class="podium-avatar">' + esc(e.ini) + '</div>' +
+        '<p class="podium-name">' + esc(e.name) + certBadge(e) + '</p>' +
+        '<p class="podium-meta">' + esc(e.type) + ' · ' + esc(e.rating) + ' · ' + esc(e.reviews) + ' avis</p>' +
+        '<span class="podium-points">' + esc(e.points) + ' pts</span>' +
+      '</a>';
+    }).join('');
+  }
+
+  function renderList(entries) {
+    var el = document.getElementById('list');
+    if (!el) return;
+    if (!entries.length) {
+      el.innerHTML = '<div class="empty">Aucun professionnel classé dans cette catégorie pour le moment.</div>';
+      return;
+    }
+    el.innerHTML = entries.map(function (e, i) {
+      var rank = i + 1;
+      var top = rank <= 3;
+      return '<a class="row" href="' + esc(ficheUrl(e)) + '">' +
+        '<span class="row-rank' + (top ? ' top' : '') + '" style="' + (top ? '' : 'background:rgb(var(--mgt-muted));color:rgb(var(--mgt-muted-foreground));') + '">' + rank + '</span>' +
+        '<span class="row-avatar">' + esc(e.ini) + '</span>' +
+        '<span class="row-main">' +
+          '<span class="row-name">' + esc(e.name) + certBadge(e) + '</span>' +
+          '<div class="row-meta">' + esc(e.type) + ' · ' + esc(e.rating) + ' · ' + esc(e.reviews) + ' avis</div>' +
+        '</span>' +
+        '<span class="row-points">' + esc(e.points) + ' <small>pts</small></span>' +
+      '</a>';
+    }).join('');
+  }
+
+  function render() {
+    var cat = leaderboard && leaderboard[active];
+    var entries = (cat && Array.isArray(cat.entries)) ? cat.entries : [];
+    renderPodium(entries);
+    renderList(entries);
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function select(cat) {
+    active = cat;
+    var tabs = document.querySelectorAll('.tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('active', tabs[i].getAttribute('data-cat') === cat);
+    }
+    render();
+  }
+
+  var tabsEl = document.getElementById('tabs');
+  tabsEl.addEventListener('click', function (ev) {
+    var t = ev.target.closest('.tab');
+    if (t) select(t.getAttribute('data-cat'));
+  });
+
+  fetch('/api/vendor-config', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (res && res.ok && res.config && res.config.leaderboard) {
+        leaderboard = res.config.leaderboard;
+        render();
+      } else {
+        document.getElementById('list').innerHTML = '<div class="empty">Classement indisponible pour le moment.</div>';
+      }
+    })
+    .catch(function () {
+      document.getElementById('list').innerHTML = '<div class="empty">Impossible de charger le classement.</div>';
+    });
+})();
+</script>
+</body>
+</html>
