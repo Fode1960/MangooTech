@@ -740,6 +740,8 @@ html.dark {
       var currentConfig = null;
       var serverRewards = null;
       var DAY_MS = 86400000;
+      var allOrders = [];
+      var MANUAL_CLIENTS_KEY = 'mgt_clients_manual_v1';
 
       var tbody = document.getElementById('client-tbody');
       if (!tbody) return;
@@ -759,6 +761,15 @@ html.dark {
       }
       function initialsOf(name) {
         return String(name || '').split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
+      }
+      function readManualClients() {
+        try {
+          var arr = JSON.parse(localStorage.getItem(MANUAL_CLIENTS_KEY) || 'null');
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+      }
+      function writeManualClients(list) {
+        try { localStorage.setItem(MANUAL_CLIENTS_KEY, JSON.stringify(list || [])); } catch (e) {}
       }
 
       // --- Fiche client (drawer) ---
@@ -881,32 +892,15 @@ html.dark {
         var phone = (phoneEl && phoneEl.value || '').trim();
         var email = (emailEl && emailEl.value || '').trim();
         if (!name) { toast('Veuillez saisir le nom du client'); return; }
-        var initials = name.split(' ').map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
-        var tr = document.createElement('tr');
-        tr.setAttribute('data-name', name);
-        tr.setAttribute('data-phone', phone);
-        tr.setAttribute('data-status', 'recent');
-        tr.style.cursor = 'pointer';
-        tr.innerHTML = '<td class="px-4 py-3"><div class="flex items-center gap-2.5"><div class="flex items-center justify-center w-8 h-8 rounded-full bg-[rgb(var(--mgt-primary-50))] text-[rgb(var(--mgt-primary-700))] font-semibold text-xs">' + initials + '</div><span class="font-medium text-[rgb(var(--mgt-foreground))]">' + name + '</span></div></td>' +
-          '<td class="px-4 py-3 text-[rgb(var(--mgt-muted-foreground))]">' + (phone || '—') + '</td>' +
-          '<td class="px-4 py-3 text-right tabular-nums text-[rgb(var(--mgt-foreground))]">0</td>' +
-          '<td class="px-4 py-3 text-[rgb(var(--mgt-muted-foreground))]">À l\'instant</td>' +
-          '<td class="px-4 py-3 text-right tabular-nums text-[rgb(var(--mgt-accent-700))]">0</td>' +
-          '<td class="px-4 py-3"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-[rgb(var(--mgt-info)/0.15)] text-[rgb(var(--mgt-info))]">Récent</span></td>';
-        tr.addEventListener('click', function () {
-          highlightRow(tr);
-          openDrawer(name);
-        });
-        tbody.appendChild(tr);
-        var emptyStateRow = document.getElementById('client-empty-state');
-        if (emptyStateRow) emptyStateRow.style.display = 'none';
-        CLIENT_EXTRA[name] = { name: name, phone: phone, email: email, spentLabel: '0 F', visits: 0, points: 0, last: 'À l\'instant', status: 'Récent', statusKey: 'recent' };
+        var manual = readManualClients();
+        manual.push({ name: name, phone: phone, email: email, createdAt: new Date().toISOString() });
+        writeManualClients(manual);
         closeAddModal();
         if (nameEl) nameEl.value = '';
         if (phoneEl) phoneEl.value = '';
         if (emailEl) emailEl.value = '';
         toast('Client « ' + name + ' » ajouté');
-        lucide.createIcons();
+        refreshClients();
       });
 
       // --- Boutons du header / cartes ---
@@ -1127,14 +1121,43 @@ html.dark {
           : 'Aucun client n\'a réservé depuis 60 jours.';
       }
 
-      function hydrateClients(res) {
-        var orders = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
-        var clients = deriveClients(orders);
+      function manualClientToRow(m) {
+        var lastTs = m.createdAt ? new Date(m.createdAt).getTime() : null;
+        var fmtDate = (window.MangooVendor && window.MangooVendor.formatDate) ? window.MangooVendor.formatDate : function (ts) { return new Date(ts).toLocaleDateString('fr-FR'); };
+        return {
+          name: m.name, phone: m.phone || '', email: m.email || '',
+          visits: 0, spent: 0, spentLabel: '0 F', points: 0,
+          lastTs: lastTs, last: lastTs ? fmtDate(lastTs) : '—',
+          statusKey: 'recent', status: 'Récent', manual: true
+        };
+      }
+
+      function mergedClients() {
+        var clients = deriveClients(allOrders);
+        var seen = {};
+        clients.forEach(function (c) { seen[((c.phone || c.name) || '').toLowerCase()] = true; });
+        readManualClients().forEach(function (m) {
+          var key = ((m.phone || m.name) || '').toLowerCase();
+          if (!key || seen[key]) return;
+          seen[key] = true;
+          clients.push(manualClientToRow(m));
+        });
+        clients.sort(function (a, b) { return b.spent - a.spent; });
+        return clients;
+      }
+
+      function refreshClients() {
+        var clients = mergedClients();
         clients.forEach(function (c) { CLIENT_EXTRA[c.name] = c; });
         renderClientRows(clients);
         renderStats(clients);
         renderTopClients(clients);
         renderRelance(clients);
+      }
+
+      function hydrateClients(res) {
+        allOrders = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+        refreshClients();
       }
 
       function loadData() {
@@ -1160,7 +1183,11 @@ html.dark {
         }
       }
 
-      loadData();
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadData);
+      } else {
+        loadData();
+      }
     })();
     </script>
 
