@@ -1687,43 +1687,6 @@ html.dark {
         if (window.lucide) window.lucide.createIcons();
         return filesEl;
       }
-      // ---- Réponse automatique du client ----
-      // Activée pour que l'envoi d'un message produise une réponse (hors temps
-      // réel) et que la page ne paraisse plus « statique ».
-      var autoReplyEnabled = true;
-      var autoReplyTimer = null;
-      var autoReplyPool = [
-        'D\'accord, merci !',
-        'Parfait, je vous confirme rapidement.',
-        'Super, à très vite !',
-        'Pouvez-vous m\'en dire un peu plus ?',
-        'Merci beaucoup, c\'est noté.'
-      ];
-      function scheduleAutoReply() {
-        clearTimeout(autoReplyTimer);
-        var delay = 900 + Math.floor(Math.random() * 900);
-        autoReplyTimer = setTimeout(function () {
-          if (!autoReplyEnabled) return;
-          var name = currentConv ? currentConv.getAttribute('data-name') : '';
-          var conv = currentConv;
-          // Si la conversation n'est plus active, elle redevient non lue.
-          if (conv && conv.getAttribute('data-active') !== 'true') {
-            conv.setAttribute('data-unread', 'true');
-            addUnreadBadge(conv);
-            updateUnreadBadge();
-          }
-          var reply = autoReplyPool[Math.floor(Math.random() * autoReplyPool.length)];
-          appendIncomingBubble(reply);
-          if (conv) {
-            var last = conv.querySelector('p.truncate');
-            if (last) last.textContent = reply;
-            var time = conv.querySelector('.flex.items-center.justify-between span');
-            if (time) time.textContent = nowTime();
-          }
-          toast('Réponse de ' + name);
-        }, delay);
-      }
-
       function sendMessage() {
         if (!input) return;
         var val = input.value.trim();
@@ -1757,7 +1720,6 @@ html.dark {
         // garantit le transfert des pièces jointes professionnel → client même
         // si la connexion temps réel n'est pas prête au moment de l'envoi.
         var rtNow = window.MangooConnect;
-        var realOnline = rtNow && typeof rtNow.isReal === 'function' && rtNow.isReal();
         var peer = activePeer();
         if (peer && rtNow) {
           if (val && typeof rtNow.sendMessage === 'function') rtNow.sendMessage(peer.id, val, msgId, replyToId);
@@ -1778,10 +1740,6 @@ html.dark {
           }
         }
         toast('Message envoyé.');
-        // Réponse automatique du client (uniquement hors temps réel).
-        if (autoReplyEnabled && val && !realOnline) {
-          scheduleAutoReply();
-        }
       }
       if (sendBtn) sendBtn.addEventListener('click', sendMessage);
 
@@ -2399,6 +2357,15 @@ html.dark {
         var old = document.getElementById('msg-appt-modal');
         if (old) old.remove();
         var clientName = currentConv ? currentConv.getAttribute('data-name') : '';
+        var isVendeur = false;
+        try {
+          if (window.MangooVendor && typeof window.MangooVendor.current === 'function') {
+            var _mv = window.MangooVendor.current();
+            isVendeur = _mv && _mv.role === 'vendeur';
+          }
+        } catch (e) {}
+        var svcLabel = isVendeur ? 'Objet du rendez-vous' : 'Prestation';
+        var svcPlaceholder = isVendeur ? 'Ex. Retrait de commande, essayage…' : 'Ex. Tresse, Coloration…';
         var modal = document.createElement('div');
         modal.id = 'msg-appt-modal';
         modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:9200;display:flex;align-items:center;justify-content:center;padding:20px;';
@@ -2407,10 +2374,10 @@ html.dark {
           '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">' +
           '<h3 style="font-size:16px;font-weight:600;color:rgb(var(--mgt-foreground));margin:0;">Nouveau rendez-vous</h3>' +
           '<button id="msg-appt-close" style="background:none;border:none;color:rgb(var(--mgt-muted-foreground));font-size:20px;line-height:1;cursor:pointer;">&times;</button></div>' +
-          '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Cliente</label>' +
+          '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Client</label>' +
           '<input id="msg-appt-client" value="' + esc(clientName) + '" style="width:100%;box-sizing:border-box;height:42px;padding:0 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;outline:none;margin-bottom:12px;">' +
-          '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Prestation</label>' +
-          '<input id="msg-appt-service" placeholder="Ex. Tresse, Coloration…" style="width:100%;box-sizing:border-box;height:42px;padding:0 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;outline:none;margin-bottom:12px;">' +
+          '<label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">' + svcLabel + '</label>' +
+          '<input id="msg-appt-service" placeholder="' + svcPlaceholder + '" style="width:100%;box-sizing:border-box;height:42px;padding:0 12px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;outline:none;margin-bottom:12px;">' +
           '<div style="display:flex;gap:10px;margin-bottom:12px;">' +
           '<div style="flex:1;"><label style="display:block;font-size:12px;font-weight:600;color:rgb(var(--mgt-muted-foreground));margin-bottom:6px;">Jour</label>' +
           '<select id="msg-appt-day" style="width:100%;height:42px;padding:0 10px;border:1px solid rgb(var(--mgt-input));border-radius:10px;background:rgb(var(--mgt-background));color:rgb(var(--mgt-foreground));font-size:14px;outline:none;"><option>Aujourd\'hui</option><option>Demain</option><option>Mercredi</option><option>Jeudi</option><option>Vendredi</option></select></div>' +
@@ -2430,14 +2397,30 @@ html.dark {
           if (!client || !service) { modal.querySelector('#msg-appt-service').focus(); return; }
           var day = modal.querySelector('#msg-appt-day').value;
           var time = modal.querySelector('#msg-appt-time').value;
-          // Proposition de RDV envoyée en temps réel au client connecté.
-          var rtAppt = window.MangooConnect;
-          if (rtAppt && typeof rtAppt.isReal === 'function' && rtAppt.isReal()) {
-            var peer = activePeer();
-            if (peer) rtAppt.sendAppointment(peer.id, { service: service, day: day, time: time, note: '' });
-          }
-          close();
-          toast('Rendez-vous ajouté : ' + client + ' · ' + service + ' (' + day + ' · ' + time + ').');
+          var saveBtn = modal.querySelector('#msg-appt-save');
+          saveBtn.disabled = true;
+          // Identifiant réel du client si la conversation provient d'un message
+          // entrant (data-peer-id). Sinon, le serveur résoudra par le nom.
+          var realPeerId = currentConv ? (currentConv.getAttribute('data-peer-id') || '') : '';
+          var vendorId = connectedVendorIdentity().id || 'pro-41cafa4bcb31';
+          var createBody = { action: 'create', service: service, clientName: client, day: day, time: time, note: '' };
+          if (realPeerId) createBody.clientId = realPeerId;
+          fetch('/api/appointments?vendor=' + encodeURIComponent(vendorId), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(createBody)
+          }).then(function (r) { return r.json(); }).then(function (res) {
+            saveBtn.disabled = false;
+            if (res && res.ok) {
+              close();
+              toast(res.notified ? 'Rendez-vous créé, confirmation envoyée au client.' : 'Rendez-vous enregistré (client introuvable, confirmation en attente).');
+            } else {
+              toast((res && res.error) || 'Erreur lors de la création du rendez-vous.');
+            }
+          }).catch(function () {
+            saveBtn.disabled = false;
+            toast('Erreur réseau, rendez-vous non enregistré.');
+          });
         };
         setTimeout(function () { modal.querySelector('#msg-appt-service').focus(); }, 50);
       }
