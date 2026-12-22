@@ -471,8 +471,8 @@ html.dark {
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> 0</span>
             </div>
             <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Rendez-vous aujourd'hui</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
-            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">dont 0 en attente</p>
+            <p id="kpi-today" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
+            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">dont <span id="kpi-today-pending">0</span> en attente</p>
           </div>
 
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
@@ -976,7 +976,7 @@ html.dark {
         var today = isoFromDate(new Date());
         var in7 = addDaysISO(today, 7);
         var todayItems = items.filter(function (a) { return dayISO(a) === today && a.status !== 'declined'; });
-        var todayPending = todayItems.filter(function (a) { return a.status === 'requested'; }).length;
+        var todayPending = todayItems.filter(function (a) { return a.status === 'requested' && !a.createdByVendor; }).length;
         var upcoming = items.filter(function (a) { var d = dayISO(a); return d && d >= today && d <= in7 && a.status !== 'declined'; }).length;
         var wkStart = mondayISO();
         var wkEnd = addDaysISO(wkStart, 6);
