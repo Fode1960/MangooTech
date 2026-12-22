@@ -232,6 +232,10 @@ const ADMIN_PASSWORD_RESET = process.env.ADMIN_PASSWORD_RESET || '';
 const ADMIN_PIN_RESET = process.env.ADMIN_PIN_RESET || '';
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@mangoo.tech';
 const SUPPORT_PIN = process.env.SUPPORT_PIN || '';
+// PIN de connexion du compte prestataire DAN Coiffure (pro-eb10536cd12d).
+// Compte non privilégié : un PIN par défaut suffit pour la connexion équipe,
+// surchargeable via DAN_COIFFURE_PIN si besoin.
+const DAN_COIFFURE_PIN = process.env.DAN_COIFFURE_PIN || '2468';
 const FORCE_HTTPS_ADMIN = String(process.env.FORCE_HTTPS_ADMIN || 'true').toLowerCase() !== 'false';
 // Hôte canonique de l'application (apex). `www.<CANONICAL_HOST>` est redirigé
 // vers `<CANONICAL_HOST>` pour garantir une origine unique à localStorage (qui
@@ -1683,7 +1687,33 @@ function seedVendorConfig() {
         tauxClic: 14.6,
         recommandations: 132
       }
-    }
+    },
+    'pro-eb10536cd12d': Object.assign(blankVendorConfig('pro-eb10536cd12d'), {
+      vendorName: 'DAN Coiffure',
+      profile: {
+        ownerName: 'DAN Coiffure',
+        email: 'coiffure@dan.exemple.com',
+        phone: '+33698765432',
+        whatsapp: '',
+        enseigne: 'DAN Coiffure',
+        category: 'salon',
+        description: 'Salon de coiffure et soins capillaires au cœur de Paris.',
+        city: 'Paris',
+        country: 'France',
+        address: '3 rue de Cambrai, 75019 Paris',
+        lat: 48.89385,
+        lng: 2.37708,
+        logo: '',
+        cover: ''
+      },
+      fidelite: Object.assign({}, blankVendorConfig('pro-eb10536cd12d').fidelite, {
+        enabled: true,
+        rewards: fideliteRewardsFor('pro-eb10536cd12d')
+      }),
+      decouverte: Object.assign({}, blankVendorConfig('pro-eb10536cd12d').decouverte, {
+        public: true
+      })
+    })
   };
 }
 
@@ -2318,6 +2348,50 @@ function ensureSupportAccount() {
       ''
     ].join('\n'));
   }
+}
+
+// Compte « DAN Coiffure » (prestataire, pro-eb10536cd12d). Profil de production
+// réel (visible dans l'annuaire public), mais aucun compte utilisateur n'existe
+// dans users.json tant qu'aucune inscription n'a eu lieu. On le réconcilie donc au
+// démarrage — sans jamais écraser un compte existant ni régénérer un secret — afin
+// qu'il apparaisse dans l'Admin, sur la carte Local+ et qu'on puisse s'y connecter
+// (téléphone seul, ou PIN à 4 chiffres via DAN_COIFFURE_PIN).
+function ensureDanCoiffureAccount() {
+  const vendorId = 'pro-eb10536cd12d';
+  const existing = users.find(function (u) {
+    return u && (canonicalRoutingId(u.vendorId) === vendorId || canonicalRoutingId(u.id) === vendorId);
+  });
+  let changed = false;
+
+  if (!existing) {
+    users.push({
+      id: 'pro-eb10536cd12d',
+      vendorId: vendorId,
+      role: 'prestataire',
+      name: 'DAN Coiffure',
+      enseigne: 'DAN Coiffure',
+      email: 'coiffure@dan.exemple.com',
+      phone: '+33698765432',
+      category: 'salon',
+      city: 'Paris',
+      country: 'France',
+      lat: 48.89385,
+      lng: 2.37708,
+      logo: '',
+      pinHash: hashSecret(DAN_COIFFURE_PIN),
+      passwordHash: null,
+      twoFactorEnabled: false,
+      createdAt: new Date().toISOString()
+    });
+    changed = true;
+    console.log('[Auth] compte prestataire créé (DAN Coiffure).');
+  } else if (!existing.pinHash) {
+    existing.pinHash = hashSecret(DAN_COIFFURE_PIN);
+    changed = true;
+    console.log('[Auth] PIN du compte DAN Coiffure défini via DAN_COIFFURE_PIN.');
+  }
+
+  if (changed) saveUsers();
 }
 
 // Suppression ciblée d'un compte prestataire/boutique (nettoyage de doublon ou de
@@ -11631,6 +11705,7 @@ loadVendorConfig();
 loadUsers();
 ensureSeedVendorUsers();
 ensureSupportAccount();
+ensureDanCoiffureAccount();
 reconcileRemoveVendor(['ven-f9d9419fcc11']);
 loadSessions();
 normalizeVendorCities();
