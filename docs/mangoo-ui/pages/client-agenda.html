@@ -315,12 +315,12 @@ textarea.mgt-field { resize: vertical; min-height: 64px; }
     </div>
     <div class="mgt-modal-body">
       <div>
-        <div class="mgt-label">Prestation</div>
-        <input id="ag-service" class="mgt-field" type="text" placeholder="Ex : Coiffure">
+        <div class="mgt-label" id="ag-service-label">Motif / Prestation</div>
+        <input id="ag-service" class="mgt-field" type="text" placeholder="Ex : coiffure, retrait de commande, essayage…">
       </div>
       <div>
         <div class="mgt-label">Destinataire (professionnel)</div>
-        <select id="ag-recipient" class="mgt-field"><option value="">Choisir un prestataire…</option></select>
+        <select id="ag-recipient" class="mgt-field"><option value="">Choisir un professionnel…</option></select>
       </div>
       <div class="mgt-row2">
         <div>
@@ -638,23 +638,47 @@ textarea.mgt-field { resize: vertical; min-height: 64px; }
     toast('Demande envoyée à ' + (peer ? peer.name : 'votre contact') + '.');
   }
 
+  function updateServiceField() {
+    var sel = document.getElementById('ag-recipient');
+    var lbl = document.getElementById('ag-service-label');
+    var input = document.getElementById('ag-service');
+    var type = null;
+    if (sel && sel.value) {
+      for (var i = 0; i < recipients.length; i++) {
+        if (recipients[i].vendorId === sel.value) { type = recipients[i].type; break; }
+      }
+    }
+    if (type === 'boutique') {
+      if (lbl) lbl.textContent = 'Motif du rendez-vous';
+      if (input) input.placeholder = 'Ex : retrait de commande, essayage, showroom…';
+    } else if (type === 'prestataire') {
+      if (lbl) lbl.textContent = 'Prestation';
+      if (input) input.placeholder = 'Ex : Coiffure';
+    } else {
+      if (lbl) lbl.textContent = 'Motif / Prestation';
+      if (input) input.placeholder = 'Ex : coiffure, retrait de commande, essayage…';
+    }
+  }
+
   function loadRecipients() {
     fetch('/api/carte', { headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         var list = (data && data.vendors) || [];
         recipients = list.map(function (v) {
-          return { vendorId: String(v.vendorId || v.id || ''), name: v.name || 'Professionnel' };
+          var type = (v.type === 'boutique') ? 'boutique' : 'prestataire';
+          return { vendorId: String(v.vendorId || v.id || ''), name: v.name || 'Professionnel', type: type };
         }).filter(function (c) { return c.vendorId; });
         var sel = document.getElementById('ag-recipient');
         if (sel) {
-          sel.innerHTML = '<option value="">Choisir un prestataire…</option>';
+          sel.innerHTML = '<option value="">Choisir un professionnel…</option>';
           recipients.forEach(function (c) {
             var o = document.createElement('option');
             o.value = c.vendorId;
             o.textContent = c.name;
             sel.appendChild(o);
           });
+          updateServiceField();
         }
       })
       .catch(function () { /* non bloquant */ });
@@ -699,6 +723,7 @@ textarea.mgt-field { resize: vertical; min-height: 64px; }
   document.getElementById('btn-new-appt').addEventListener('click', openModal);
   document.getElementById('btn-modal-close').addEventListener('click', closeModal);
   document.getElementById('ag-submit').addEventListener('click', submitAppointment);
+  document.getElementById('ag-recipient').addEventListener('change', updateServiceField);
   document.getElementById('mgt-overlay').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
 
   document.getElementById('mgt-filters').querySelectorAll('.mgt-chip').forEach(function (chip) {
