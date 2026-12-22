@@ -1524,6 +1524,24 @@ const ABONNEMENT_PLANS = [
 // compteur) mais voient un repli « vidéo indisponible ».
 const FREE_LIVE_VIDEO_LIMIT = 5;
 
+// Récompenses de fidélité par défaut, adaptées au rôle du professionnel.
+// - vendeur (boutique / commerce) → récompenses sur les commandes / articles
+// - prestataire (salon / service) → récompenses sur les prestations / soins
+function fideliteRewardsFor(vendorId) {
+  if (vendorId === 'pro-eb10536cd12d') {
+    return [
+      { id: 'rw-1', name: '−1 000 FCFA sur une prestation', cost: 100 },
+      { id: 'rw-2', name: 'Soin du visage offert', cost: 250 },
+      { id: 'rw-3', name: 'Brushing gratuit', cost: 150 }
+    ];
+  }
+  return [
+    { id: 'rw-1', name: '−1 000 FCFA de réduction', cost: 100 },
+    { id: 'rw-2', name: 'Article offert', cost: 250 },
+    { id: 'rw-3', name: 'Livraison offerte', cost: 150 }
+  ];
+}
+
 function seedVendorConfig() {
   return {
     'pro-41cafa4bcb31': {
@@ -1608,11 +1626,7 @@ function seedVendorConfig() {
         pointsDistributed: 6400,
         redeemed: 64,
         retention: 72,
-        rewards: [
-          { id: 'rw-1', name: '−1 000 FCFA de réduction', cost: 100 },
-          { id: 'rw-2', name: 'Article offert', cost: 250 },
-          { id: 'rw-3', name: 'Livraison offerte', cost: 150 }
-        ]
+        rewards: fideliteRewardsFor('pro-41cafa4bcb31')
       },
       parrainage: {
         enabled: true,
@@ -1926,7 +1940,7 @@ function sanitizeVendorConfig(config) {
       c.profile = Object.assign({}, c.profile || {}, { logo: '/assets/dan-boutique-logo.svg' });
     }
     c.ranking = { score: 0, position: 0, positionLabel: '', factors: { boost: 0, verification: 0, avis: 0, completude: 0 } };
-    c.fidelite = Object.assign({}, c.fidelite || {}, { members: 0, pointsDistributed: 0, redeemed: 0, retention: 0 });
+    c.fidelite = Object.assign({}, c.fidelite || {}, { members: 0, pointsDistributed: 0, redeemed: 0, retention: 0, rewards: fideliteRewardsFor(vid) });
     c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
     c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', reports: [], schedules: [], periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
     c.support = Object.assign({}, c.support || {}, { openTickets: 0, resolvedTickets: 0, avgResponseHours: 0, articles: 0, tickets: [] });
