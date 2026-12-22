@@ -3675,6 +3675,8 @@ function mapOrderForDashboard(o) {
     addressNotes: o.addressNotes || '',
     status: status,
     source: o.source || '',
+    memberId: o.memberId || '',
+    memberName: o.memberName || '',
     createdAt: o.createdAt || null
   };
 }
@@ -6635,6 +6637,43 @@ function handleHttp(req, res) {
         }
       }
       if (status) { target.status = status; target.updatedAt = nowIso(); saveBoutiqueOrders(); }
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
+    });
+    return;
+  }
+
+  // Affectation manuelle d'une commande à un membre de l'équipe du vendeur.
+  // `memberId` vide désaffecte la commande. Le membre est validé dans l'équipe
+  // du vendeur authentifié avant persistance (source de vérité : boutiqueOrders).
+  if (urlPath === '/api/orders/member' && req.method === 'POST') {
+    const user = userFromReq(req);
+    if (!user || !isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Non authentifié' })); return; }
+    const vendorId = routingIdForUser(user);
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const id = String(body.id || '').replace(/^#/, '');
+      const target = boutiqueOrders.find(function (o) { return o && (o.id === id || o.orderId === id || o.orderNo === id) && canonicalRoutingId(o.vendorId) === vendorId; });
+      if (!target) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Commande introuvable.' })); return; }
+      const memberId = String(body.memberId || '').trim();
+      if (!memberId) {
+        target.memberId = '';
+        target.memberName = '';
+        target.updatedAt = nowIso();
+        saveBoutiqueOrders();
+        res.writeHead(200, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
+        return;
+      }
+      const cfg = vendorConfigFor(vendorId);
+      const members = (cfg && cfg.team && Array.isArray(cfg.team.members)) ? cfg.team.members : [];
+      const member = members.find(function (m) { return m && m.id === memberId; });
+      if (!member) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Membre introuvable dans l\'équipe.' })); return; }
+      target.memberId = member.id;
+      target.memberName = member.name || member.id;
+      target.updatedAt = nowIso();
+      saveBoutiqueOrders();
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, order: mapOrderForDashboard(target) }));
     });

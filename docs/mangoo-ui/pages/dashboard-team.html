@@ -463,7 +463,6 @@ html.dark {
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-start justify-between mb-3">
               <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="users-round" class="w-5 h-5"></i></span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> 0</span>
             </div>
             <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Membres actifs</p>
             <p id="team-active-count" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
@@ -472,28 +471,25 @@ html.dark {
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-start justify-between mb-3">
               <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-accent-50))] flex items-center justify-center text-[rgb(var(--mgt-accent))]"><i data-lucide="briefcase" class="w-5 h-5"></i></span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> 0</span>
             </div>
-            <p id="kpi-sales-label" class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Prestations ce mois</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
+            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Commandes attribuées</p>
+            <p id="kpi-assigned-count" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
           </div>
 
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-start justify-between mb-3">
-              <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="gauge" class="w-5 h-5"></i></span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> 0</span>
+              <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-primary-50))] flex items-center justify-center text-[rgb(var(--mgt-primary))]"><i data-lucide="wallet" class="w-5 h-5"></i></span>
             </div>
-            <p id="kpi-rate-label" class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Taux d'occupation</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 %</p>
+            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">CA attribué</p>
+            <p id="kpi-assigned-ca" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 FCFA</p>
           </div>
 
           <div class="bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-5 shadow-[var(--mgt-shadow-sm)]">
             <div class="flex items-start justify-between mb-3">
-              <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-accent-50))] flex items-center justify-center text-[rgb(var(--mgt-accent))]"><i data-lucide="clock-3" class="w-5 h-5"></i></span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]"><i data-lucide="trending-up" class="w-3 h-3"></i> 0</span>
+              <span class="w-10 h-10 rounded-lg bg-[rgb(var(--mgt-accent-50))] flex items-center justify-center text-[rgb(var(--mgt-accent))]"><i data-lucide="shopping-bag" class="w-5 h-5"></i></span>
             </div>
-            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Heures travaillées</p>
-            <p class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0 <span class="text-sm font-semibold text-[rgb(var(--mgt-muted-foreground))]">h</span></p>
+            <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mb-1">Commandes non attribuées</p>
+            <p id="kpi-unassigned-count" class="text-2xl font-bold tracking-tight tabular-nums text-[rgb(var(--mgt-foreground))]">0</p>
           </div>
         </div>
 
@@ -673,23 +669,79 @@ html.dark {
       }
 
       var state = { team: { members: [], commission: {} } };
+      var ordersState = { orders: [], loaded: false };
       function members() { return Array.isArray(state.team.members) ? state.team.members : []; }
       function commission() { return state.team.commission || {}; }
       function reload() { load(function (team) { state.team = team; render(); }); }
 
+      function orderAmount(o) {
+        var n = Number(o && (o.amountN != null ? o.amountN : o.total));
+        return isFinite(n) ? Math.round(n) : 0;
+      }
+      // Ventilation réelle des commandes attribuées par membre (source de vérité :
+      // GET /api/orders, filtré sur memberId). Aucune donnée fictive.
+      function memberStats() {
+        var map = {};
+        members().forEach(function (m) { if (m && m.id) map[m.id] = { count: 0, ca: 0 }; });
+        (ordersState.orders || []).forEach(function (o) {
+          if (!o || !o.memberId) return;
+          if (o.status === 'annulee') return;
+          var mid = String(o.memberId);
+          if (!map[mid]) map[mid] = { count: 0, ca: 0 };
+          map[mid].count += 1;
+          map[mid].ca += orderAmount(o);
+        });
+        return map;
+      }
+      function computeKpis(stats) {
+        var assignedCount = 0, assignedCa = 0;
+        Object.keys(stats).forEach(function (k) { assignedCount += stats[k].count; assignedCa += stats[k].ca; });
+        var unassigned = 0;
+        (ordersState.orders || []).forEach(function (o) {
+          if (!o) return;
+          if (o.status === 'annulee') return;
+          if (!o.memberId) unassigned++;
+        });
+        return { assignedCount: assignedCount, assignedCa: assignedCa, unassigned: unassigned };
+      }
+      function renderKpis(kpis) {
+        var set = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+        set('kpi-assigned-count', kpis.assignedCount);
+        set('kpi-assigned-ca', fmtFcfa(kpis.assignedCa));
+        set('kpi-unassigned-count', kpis.unassigned);
+      }
+      function loadOrders(cb) {
+        cb = typeof cb === 'function' ? cb : function () {};
+        if (window.MangooVendor && typeof window.MangooVendor.fetchServerOrders === 'function') {
+          window.MangooVendor.fetchServerOrders(function (res) {
+            var list = (res && res.ok && Array.isArray(res.orders)) ? res.orders : [];
+            ordersState.orders = list;
+            ordersState.loaded = true;
+            cb();
+          });
+        } else {
+          ordersState.orders = [];
+          ordersState.loaded = true;
+          cb();
+        }
+      }
+
       function render() {
         var ms = members();
+        var stats = memberStats();
+        var kpis = computeKpis(stats);
         var active = ms.filter(function (m) { return m && m.active !== false; }).length;
         var badge = document.getElementById('team-count-badge');
         if (badge) badge.textContent = ms.length + (ms.length > 1 ? ' membres' : ' membre');
         var ac = document.getElementById('team-active-count');
         if (ac) ac.textContent = active;
-        renderMembers(ms);
+        renderKpis(kpis);
+        renderMembers(ms, stats);
         renderPlanning(ms);
         renderCommission(commission(), ms);
       }
 
-      function renderMembers(ms) {
+      function renderMembers(ms, stats) {
         var grid = document.getElementById('team-grid');
         var empty = document.getElementById('team-empty');
         var invite = document.getElementById('team-invite-card');
@@ -703,6 +755,7 @@ html.dark {
         ms.forEach(function (m) {
           if (!m) return;
           var active = m.active !== false;
+          var st = (stats && stats[m.id]) || { count: 0, ca: 0 };
           var card = document.createElement('div');
           card.className = 'bg-[rgb(var(--mgt-card))] border border-[rgb(var(--mgt-border))] rounded-xl p-6 shadow-[var(--mgt-shadow-sm)]';
           card.setAttribute('data-id', m.id || '');
@@ -716,10 +769,9 @@ html.dark {
               '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))] truncate">' + esc(sub) + '</p></div>' +
               '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ' + (active ? 'bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-700))]' : 'bg-[rgb(var(--mgt-muted))] text-[rgb(var(--mgt-muted-foreground))]') + '">' + (active ? 'Active' : 'En pause') + '</span>' +
             '</div>' +
-            '<div class="grid grid-cols-3 gap-3 text-center border-t border-[rgb(var(--mgt-border))] pt-4">' +
-              '<div><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">' + (Number(m.prestations) || 0) + '</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + salesWord() + '</p></div>' +
-              '<div><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">—</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Note</p></div>' +
-              '<div><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">' + (Number(m.ca) || 0) + '</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">CA</p></div>' +
+            '<div class="grid grid-cols-2 gap-3 text-center border-t border-[rgb(var(--mgt-border))] pt-4">' +
+              '<div><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">' + st.count + '</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Commandes</p></div>' +
+              '<div><p class="text-sm font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">' + fmtFcfa(st.ca) + '</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">CA</p></div>' +
             '</div>' +
             '<div class="flex items-center gap-2 mt-4 pt-3 border-t border-[rgb(var(--mgt-border))]">' +
               '<button class="tm-edit flex-1 h-8 rounded-md border border-[rgb(var(--mgt-border))] text-xs font-medium text-[rgb(var(--mgt-foreground))] hover:bg-[rgb(var(--mgt-muted))]">Modifier</button>' +
@@ -921,14 +973,8 @@ html.dark {
         };
       }
 
-      function salesWord() { return isVendeur() ? 'Ventes' : 'Prestations'; }
-
       function applyRoleLabels() {
         var v = isVendeur();
-        var salesLabel = document.getElementById('kpi-sales-label');
-        if (salesLabel) salesLabel.textContent = v ? 'Ventes ce mois' : 'Prestations ce mois';
-        var rateLabel = document.getElementById('kpi-rate-label');
-        if (rateLabel) rateLabel.textContent = v ? 'Taux de conversion' : 'Taux d\'occupation';
         var inviteSub = document.getElementById('team-invite-sub');
         if (inviteSub) inviteSub.textContent = v ? 'Ajoutez un collaborateur à votre boutique' : 'Ajoutez un collaborateur à votre salon';
       }
@@ -946,10 +992,17 @@ html.dark {
 
       applyRoleLabels();
       reload();
-      // Ré-applique après chargement des scripts en bas de page, pour bénéficier
-      // de MangooDemo / MangooVendor si l'URL ne porte pas de ?demo=.
+      // Charge les commandes réelles (GET /api/orders) pour ventiler ventes/CA
+      // par membre. MangooVendor est chargé en bas de page : on attend donc
+      // DOMContentLoaded pour disposer de MangooVendor.fetchServerOrders.
+      function loadOrdersAndRender() { loadOrders(function () { render(); }); }
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', applyRoleLabels);
+        document.addEventListener('DOMContentLoaded', function () {
+          applyRoleLabels();
+          loadOrdersAndRender();
+        });
+      } else {
+        loadOrdersAndRender();
       }
     })();
     </script>

@@ -294,6 +294,26 @@
     } catch (e) { cb({ ok: false, error: 'Erreur' }); }
   }
 
+  // Affecte (ou désaffecte, si `memberId` est vide) une commande à un membre de
+  // l'équipe du vendeur. La source de vérité est POST /api/orders/member.
+  function assignOrderMember(id, memberId, cb) {
+    cb = typeof cb === 'function' ? cb : function () {};
+    var token = authToken();
+    if (!token) { cb({ ok: false, error: 'Non authentifié' }); return; }
+    var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+    try {
+      fetch('/api/orders/member', { method: 'POST', headers: headers, body: JSON.stringify({ id: String(id).replace(/^#/, ''), memberId: memberId || '' }) })
+        .then(function (r) {
+          return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; })
+            .then(function (res) {
+              if (!r.ok) { cb({ ok: false, error: (res && res.error) || ('HTTP ' + r.status) }); return; }
+              cb({ ok: true, order: res && res.order });
+            });
+        })
+        .catch(function (err) { cb({ ok: false, error: (err && err.message) || 'Erreur réseau' }); });
+    } catch (e) { cb({ ok: false, error: 'Erreur' }); }
+  }
+
   // ---- Portefeuille vendeur (solde disponible, côté démo local) ----
   // Le solde du vendeur est persisté en localStorage : quand un client règle
   // une commande (fiche-boutique.html / fiche.html), le montant est crédité
@@ -505,6 +525,7 @@
     ordersForVendor: ordersForVendor,
     fetchServerOrders: fetchServerOrders,
     updateOrderStatus: updateOrderStatus,
+    assignOrderMember: assignOrderMember,
     WALLETS_KEY: WALLETS_KEY,
     SEED_WALLETS: SEED_WALLETS,
     getVendorWallet: getVendorWallet,
