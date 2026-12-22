@@ -1609,9 +1609,9 @@ function seedVendorConfig() {
         redeemed: 64,
         retention: 72,
         rewards: [
-          { id: 'rw-1', name: '-10% sur une prestation', cost: 100 },
-          { id: 'rw-2', name: 'Soin du visage offert', cost: 250 },
-          { id: 'rw-3', name: 'Brushing gratuit', cost: 150 }
+          { id: 'rw-1', name: '−1 000 FCFA de réduction', cost: 100 },
+          { id: 'rw-2', name: 'Article offert', cost: 250 },
+          { id: 'rw-3', name: 'Livraison offerte', cost: 150 }
         ]
       },
       parrainage: {

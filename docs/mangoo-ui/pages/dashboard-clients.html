@@ -912,7 +912,21 @@ html.dark {
       });
 
       // --- Configuration des récompenses (sur place, sans redirection) ---
+      function currentRole() {
+        if (window.MangooVendor && typeof window.MangooVendor.current === 'function') {
+          var v = window.MangooVendor.current();
+          if (v && v.role) return v.role;
+        }
+        return 'prestataire';
+      }
       function defaultRewards() {
+        if (currentRole() === 'vendeur') {
+          return [
+            { points: 100, label: '−1 000 FCFA', desc: 'sur votre prochaine commande' },
+            { points: 250, label: 'Article offert', desc: 'dans votre boutique' },
+            { points: 500, label: 'Statut Premium', desc: '−10 % sur toutes vos commandes' }
+          ];
+        }
         return [
           { points: 100, label: '−1 000 FCFA', desc: 'sur votre prochaine prestation' },
           { points: 250, label: 'Soin gratuit', desc: 'shampoing + massage du cuir chevelu' },
