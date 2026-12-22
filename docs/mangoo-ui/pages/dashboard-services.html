@@ -819,25 +819,17 @@ function saveService() {
     vendorName: VENDOR_NAME
   };
 
-  document.getElementById('service-form-overlay').classList.add('hidden');
-  document.body.style.overflow = '';
-  editingId = null;
-
   MangooPrestations.api.save(payload)
     .then(function (res) {
       if (res && res.ok === false) throw new Error(res.error || 'Erreur serveur');
+      document.getElementById('service-form-overlay').classList.add('hidden');
+      document.body.style.overflow = '';
+      editingId = null;
       return loadServices();
     })
     .catch(function (e) {
-      console.warn('Sauvegarde impossible, mise à jour locale.', e);
-      if (id) {
-        const idx = services.findIndex(s => s.id === id);
-        if (idx !== -1) services[idx] = Object.assign({}, services[idx], payload, { id: id });
-        else services.push(Object.assign({}, payload, { id: id }));
-      } else {
-        services.push(Object.assign({}, payload, { id: 'local-' + Date.now() }));
-      }
-      renderServices();
+      console.warn('Sauvegarde impossible.', e);
+      alert('La prestation n\'a pas pu être enregistrée. Vérifiez votre connexion puis réessayez.');
     });
 }
 
@@ -854,9 +846,9 @@ function deleteService(id) {
     MangooPrestations.api.remove(id)
       .then(function () { return loadServices(); })
       .catch(function (e) {
-        console.warn('Suppression impossible, suppression locale.', e);
-        services = services.filter(s => s.id !== id);
-        renderServices();
+        console.warn('Suppression impossible.', e);
+        alert('Suppression impossible. Veuillez réessayer.');
+        loadServices();
       });
   }
 }
@@ -873,12 +865,13 @@ function deleteServiceFromForm() {
 function toggleAvailability(id, checked) {
   const service = services.find(s => s.id === id);
   if (!service) return;
-  service.available = checked;
-  MangooPrestations.api.save(service)
-    .then(function () { renderServices(); })
+  const updated = Object.assign({}, service, { available: checked });
+  MangooPrestations.api.save(updated)
+    .then(function () { return loadServices(); })
     .catch(function (e) {
       console.warn('Bascule de disponibilité impossible.', e);
-      renderServices();
+      alert('Impossible de modifier la disponibilité. Veuillez réessayer.');
+      loadServices();
     });
 }
 
