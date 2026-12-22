@@ -882,6 +882,22 @@ html.dark {
   function topBoost(vendor) {
     return vendorBoosts(vendor)[0] || null;
   }
+  // Comptage d'audience des badges (vue / clic). Fire-and-forget : ne bloque
+  // jamais le rendu de la carte et reste silencieux en cas d'échec.
+  var boostViewed = {};
+  function trackBoost(action, vendor) {
+    if (!vendor || !vendor.vendorId) return;
+    if (!vendorBoosts(vendor).length) return;
+    if (action === 'view') {
+      if (boostViewed[vendor.vendorId]) return;
+      boostViewed[vendor.vendorId] = true;
+    }
+    fetch('/boosters/engage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vendorId: vendor.vendorId, action: action })
+    }).catch(function () { /* silencieux */ });
+  }
   // Canonise le vendorId des offres (ven-... -> pro-...) pour aligner
   // l'affichage sur la même identité que renvoie /api/carte.
   function canonicalLocalVendorId(vid) {
@@ -1070,6 +1086,7 @@ html.dark {
   }
 
   function buildMarkerIcon(vendor) {
+    trackBoost('view', vendor);
     var tcol = typeColor(vendor.type);
     var top = topBoost(vendor);
     var boost = top ? boostColor(top) : null;
@@ -1120,6 +1137,7 @@ html.dark {
   }
 
   function openDrawer(vendor) {
+    trackBoost('click', vendor);
     activeMarkerId = vendor.id;
     // Contexte exposé pour Mangoo Connect+ (chat / appel / itinéraire).
     window._mcpVendor = {
@@ -1619,6 +1637,7 @@ html.dark {
     }
     var html = '';
     scoped.forEach(function(v) {
+      trackBoost('view', v);
       var typeBadge = '<span class="inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background:' + typeColor(v.type) + ';color:#fff;border-radius:var(--mgt-radius-full);font-family:var(--mgt-font-sans);">' + typeLabel(v.type) + '</span>';
       var boostBadge = vendorBoosts(v).map(function(b) {
         return '<span' + ((b === 'promo' || b === 'nouveau') ? ' data-badge-audio="' + b + '" data-badge-vendor="' + escapeHtml(v.vendorId || '') + '"' : '') + ' class="inline-flex items-center gap-0.5 text-[11px] font-semibold px-2 py-0.5 rounded-full" style="background:' + boostGradient(b) + ';color:#fff;border-radius:var(--mgt-radius-full);font-family:var(--mgt-font-sans);"><i data-lucide="sparkles" class="h-3 w-3"></i> ' + boostLabel(b) + '</span>';

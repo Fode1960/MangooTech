@@ -3390,6 +3390,35 @@ function saveBoosterStats() {
   writeJsonAtomic('booster-stats.json', boosterStats);
 }
 
+/* Incrémente l'audience d'un badge actif (vue / clic / commande). Met à jour à
+ * la fois chaque activation active du vendeur (compteurs par badge, affichés
+ * dans le dashboard Boosters) et les KPIs agrégés du mois (booster-stats.json).
+ * L'identité est canonisée des deux côtés pour rester alignée avec /api/carte
+ * et la création de commande (qui canonisent déjà le vendorId). */
+function recordBoosterEvent(vendorId, event) {
+  const id = canonicalRoutingId(vendorId);
+  if (!id) return;
+  const now = Date.now();
+  let touched = false;
+  boosters.forEach(function (b) {
+    if (!b || b.status !== 'active') return;
+    if (canonicalRoutingId(b.vendorId) !== id) return;
+    if (b.expiresAt && Date.parse(b.expiresAt) <= now) return;
+    if (event === 'view') b.views = Math.max(0, Number(b.views) || 0) + 1;
+    else if (event === 'click') b.clicks = Math.max(0, Number(b.clicks) || 0) + 1;
+    else if (event === 'order') b.orders = Math.max(0, Number(b.orders) || 0) + 1;
+    else return;
+    touched = true;
+  });
+  if (!touched) return;
+  if (!boosterStats) boosterStats = seedBoosterStats();
+  if (event === 'view') boosterStats.monthViews = Math.max(0, Number(boosterStats.monthViews) || 0) + 1;
+  else if (event === 'click') boosterStats.clicks = Math.max(0, Number(boosterStats.clicks) || 0) + 1;
+  else if (event === 'order') boosterStats.orders = Math.max(0, Number(boosterStats.orders) || 0) + 1;
+  saveBoosters();
+  saveBoosterStats();
+}
+
 /* ------------------------------------------------------------------ *
  *  Paiement global — comptes, portefeuille, modes de paiement
  * ------------------------------------------------------------------ *
@@ -7528,6 +7557,28 @@ function handleHttp(req, res) {
     res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
     return;
   }
+  // Audience publique des badges (vue / clic). Fire-and-forget côté client :
+  // l'échec ne doit jamais casser la page, on répond donc toujours ok.
+  if (urlPath === '/boosters/engage') {
+    if (req.method !== 'POST') {
+      res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
+      return;
+    }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      const action = body && body.action;
+      if (action !== 'view' && action !== 'click') {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'action invalide' }));
+        return;
+      }
+      recordBoosterEvent((body && body.vendorId) || '', action);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    return;
+  }
   /* -------- Authentification -------- */
   if (urlPath === '/api/auth/register') {
     if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
@@ -9602,6 +9653,7 @@ function handleHttp(req, res) {
       };
       boutiqueOrders.unshift(order);
       saveBoutiqueOrders();
+      recordBoosterEvent(vendorId, 'order');
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, orderId: order.id, orderNo: orderNo }));
     });
@@ -9678,6 +9730,7 @@ function handleHttp(req, res) {
 
       boutiqueOrders.unshift(order);
       saveBoutiqueOrders();
+      recordBoosterEvent(vendorId, 'order');
 
       // Mode démo (aucune passerelle live) : le règlement immédiat est simulé.
       // La commande est créée puis soldée immédiatement, comme le ferait le

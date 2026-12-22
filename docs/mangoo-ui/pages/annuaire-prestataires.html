@@ -517,6 +517,18 @@ html.dark {
     }
   }
 
+  var boostViewed = {};
+  function trackBoostView(p) {
+    if (!p || !p.vendorId || !p.badge) return;
+    if (boostViewed[p.vendorId]) return;
+    boostViewed[p.vendorId] = true;
+    fetch('/boosters/engage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vendorId: p.vendorId, action: 'view' })
+    }).catch(function () { /* silencieux */ });
+  }
+
   function render(list) {
     var grid = document.getElementById('annuaire-grid');
     var empty = document.getElementById('annuaire-empty');
@@ -527,6 +539,7 @@ html.dark {
     if (empty) empty.classList.toggle('hidden', list.length > 0);
 
     list.forEach(function (p) {
+      trackBoostView(p);
       var isYou = me && p.vendorId === me;
       var isOnline = !isYou && !!onlinePeers[p.vendorId];
       var badge = p.badge ? '<span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold" style="' + (BADGE_STYLE[p.badgeKind] || BADGE_STYLE.primary) + ' border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">' +
