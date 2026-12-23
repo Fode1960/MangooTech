@@ -1284,7 +1284,7 @@ html.dark {
             service: currentPinned.name,
             amount: (res && typeof res.total === 'number') ? res.total : totalAmount,
             date: '',
-            status: 'en-cours',
+            status: (res && (res.status === 'payee' || res.status === 'sequestre')) ? 'confirmee' : 'en-cours',
             payment: 'Mobile money',
             vendorId: vendorId,
             kind: 'commerce',
@@ -1313,7 +1313,8 @@ html.dark {
           var label = o.service || ((o.items && o.items[0]) ? o.items[0].name : 'Commande');
           var qty = (o.items && o.items[0] && Number(o.items[0].qty) > 1) ? (' × ' + o.items[0].qty) : '';
           var amt = (typeof o.amountN === 'number') ? (o.amountN + ' FCFA') : (o.amount || '—');
-          var st = o.status === 'en-cours' ? 'En cours' : (o.status || 'En cours');
+          var statusLabels = { 'en-cours': 'En cours', 'confirmee': 'Confirmée', 'livree': 'Livrée', 'annulee': 'Annulée' };
+          var st = statusLabels[o.status] || o.status || 'En cours';
           return '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[rgb(var(--mgt-muted))]">' +
             '<div class="min-w-0"><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))] truncate">' + escHtml(label + qty) + '</p>' +
             '<p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">' + escHtml((o.date || '') + (o.time ? ' · ' + o.time : '')) + '</p></div>' +

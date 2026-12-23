@@ -3622,6 +3622,7 @@ function clientOrderStatus(order) {
   const s = String((order && order.status) || '').toLowerCase();
   if (s === 'annulee') return 'annulee';
   if (s === 'livree') return 'livree';
+  if (s === 'payee' || s === 'sequestre') return 'confirmee';
   return 'en-cours';
 }
 

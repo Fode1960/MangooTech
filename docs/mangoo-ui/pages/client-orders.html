@@ -336,10 +336,12 @@ html.dark {
       /* Status badges */
       .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; line-height: 1.4; }
       .badge-en-cours { background: rgb(255 243 224); color: rgb(232 97 12); }
+      .badge-confirmee { background: rgb(232 240 254); color: rgb(37 99 235); }
       .badge-livree { background: rgb(232 245 233); color: rgb(26 92 42); }
       .badge-annulee { background: rgb(254 242 242); color: rgb(239 68 68); }
       .badge-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
       .badge-dot-en-cours { background: rgb(232 97 12); }
+      .badge-dot-confirmee { background: rgb(37 99 235); }
       .badge-dot-livree { background: rgb(26 92 42); }
       .badge-dot-annulee { background: rgb(239 68 68); }
 
@@ -680,7 +682,9 @@ html.dark {
           if (status === 'all') {
             row.style.display = '';
           } else {
-            row.style.display = row.getAttribute('data-status') === status ? '' : 'none';
+            var ds = row.getAttribute('data-status');
+            var match = ds === status || (status === 'en-cours' && ds === 'confirmee');
+            row.style.display = match ? '' : 'none';
           }
         });
       }
@@ -869,7 +873,7 @@ html.dark {
     var enCours = 0, livrees = 0, annulees = 0;
     rows.forEach(function (row) {
       var s = row.getAttribute('data-status');
-      if (s === 'en-cours') enCours++;
+      if (s === 'en-cours' || s === 'confirmee') enCours++;
       else if (s === 'livree') livrees++;
       else if (s === 'annulee') annulees++;
     });
@@ -984,6 +988,7 @@ html.dark {
   function orderStatusMeta(status) {
     if (status === 'livree') return { cls: 'badge-livree', dot: 'badge-dot-livree', text: 'Livrée' };
     if (status === 'annulee') return { cls: 'badge-annulee', dot: 'badge-dot-annulee', text: 'Annulée' };
+    if (status === 'confirmee') return { cls: 'badge-confirmee', dot: 'badge-dot-confirmee', text: 'Confirmée' };
     return { cls: 'badge-en-cours', dot: 'badge-dot-en-cours', text: 'En cours' };
   }
   function storeOrderRow(o) {
@@ -994,7 +999,7 @@ html.dark {
     var service = escHtml(o.service || '');
     var amount = escHtml(o.amount || '0 FCFA');
     var date = escHtml(o.date || '');
-    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : 'En attente');
+    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : (o.status === 'confirmee' ? 'Paiement confirmé' : 'En attente'));
     var actions = '<div class="flex items-center gap-2"><button class="action-btn" onclick="openDrawer(\'' + id + '\')"><i data-lucide="eye" style="width:13px;height:13px"></i>Detail</button></div>';
     return '<tr data-status="' + escHtml(o.status || 'en-cours') + '">' +
       '<td><span class="font-medium tabular-nums">#' + escHtml(id) + '</span></td>' +
@@ -1228,6 +1233,7 @@ html.dark {
   function statusMeta(status) {
     if (status === 'livree') return { cls: 'badge-livree', dot: 'badge-dot-livree', text: 'Livrée' };
     if (status === 'annulee') return { cls: 'badge-annulee', dot: 'badge-dot-annulee', text: 'Annulée' };
+    if (status === 'confirmee') return { cls: 'badge-confirmee', dot: 'badge-dot-confirmee', text: 'Confirmée' };
     return { cls: 'badge-en-cours', dot: 'badge-dot-en-cours', text: 'En cours' };
   }
   function amountText(o) {
@@ -1243,7 +1249,7 @@ html.dark {
     var service = esc(o.service || 'Commande');
     var date = esc(o.date || '');
     var time = esc(o.time || '');
-    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : 'En attente');
+    var note = o.status === 'annulee' ? 'Annulée par le client' : (o.status === 'livree' ? '—' : (o.status === 'confirmee' ? 'Paiement confirmé' : 'En attente'));
     var search = esc((provider + ' ' + service + ' ' + id).toLowerCase());
     var actions = '<div class="flex items-center gap-2">' +
       '<button class="action-btn" onclick="window.MangooOrders.openDrawer(\'' + id + '\')"><i data-lucide="eye" style="width:13px;height:13px"></i>Detail</button>';
@@ -1276,7 +1282,7 @@ html.dark {
     var list = myOrders();
     var enCours = 0, livrees = 0, annulees = 0;
     list.forEach(function (o) {
-      if (o.status === 'en-cours') enCours++;
+      if (o.status === 'en-cours' || o.status === 'confirmee') enCours++;
       else if (o.status === 'livree') livrees++;
       else if (o.status === 'annulee') annulees++;
     });
@@ -1320,7 +1326,8 @@ html.dark {
     var period = activePeriod();
     var q = ((document.getElementById('provider-search') || {}).value || '').toLowerCase();
     document.querySelectorAll('#orders-tbody tr[data-status]').forEach(function (row) {
-      var okStatus = status === 'all' || row.getAttribute('data-status') === status;
+      var ds = row.getAttribute('data-status');
+      var okStatus = status === 'all' || ds === status || (status === 'en-cours' && ds === 'confirmee');
       var okPeriod = inPeriod(Number(row.getAttribute('data-date')), period);
       var okSearch = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
       row.style.display = (okStatus && okPeriod && okSearch) ? '' : 'none';
