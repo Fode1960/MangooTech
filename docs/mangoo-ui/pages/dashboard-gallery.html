@@ -765,8 +765,8 @@ html.dark {
           star = '<span class="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-[rgb(var(--mgt-primary-800))]"><i data-lucide="briefcase" class="w-3 h-3"></i> Prestation</span>';
         } else {
           star = p.featured
-            ? '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Retirer des photos en avant" class="absolute top-2 right-2 text-yellow-300 drop-shadow"><i data-lucide="star" class="w-4 h-4 fill-current"></i></button>'
-            : '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Mettre en avant" class="absolute top-2 right-2 text-white/70 hover:text-white drop-shadow"><i data-lucide="star" class="w-4 h-4"></i></button>';
+            ? '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Retirer des photos en avant" class="absolute top-2 right-2 p-1.5 rounded-full bg-[rgb(var(--mgt-accent))] text-white shadow-md"><i data-lucide="star" class="w-4 h-4 fill-current"></i></button>'
+            : '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Mettre en avant" class="absolute top-2 right-2 p-1.5 rounded-full bg-black/45 text-white hover:bg-black/70 transition-colors"><i data-lucide="star" class="w-4 h-4"></i></button>';
           editBtn = '<button type="button" data-act="edit" data-id="' + esc(p.id) + '" title="Modifier" class="absolute bottom-2 right-11 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>';
           delBtn = '<button type="button" data-act="del" data-id="' + esc(p.id) + '" title="Supprimer" class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>';
         }
@@ -896,7 +896,8 @@ html.dark {
   function applyFeaturedStar(btn, featured) {
     if (!btn) return;
     btn.title = featured ? 'Retirer des photos en avant' : 'Mettre en avant';
-    btn.style.color = featured ? '#fde047' : 'rgba(255,255,255,0.7)';
+    btn.style.color = '#ffffff';
+    btn.style.background = featured ? 'rgb(var(--mgt-accent))' : 'rgba(0,0,0,0.45)';
     var svg = btn.querySelector('svg');
     if (svg) svg.style.fill = featured ? 'currentColor' : 'none';
   }
@@ -911,8 +912,9 @@ html.dark {
     applyFeaturedStar(btn, next);
     renderKPIs();
     updateCounts();
+    toast(next ? 'Photo mise en avant.' : 'Retirée des photos en avant.');
     MG.api.save(p).then(function () {
-      toast(next ? 'Photo mise en avant.' : 'Retirée des photos en avant.');
+      // L'interface est déjà à jour ; rien à faire de plus en cas de succès.
     }).catch(function () {
       // En cas d'échec, on revient à l'état précédent.
       p.featured = !next;
