@@ -876,21 +876,21 @@ function toggleAvailability(id, checked) {
 }
 
 // ===== IMAGE PREVIEW (redimensionnement + compression) =====
-// Les photos sont stockées en data URL : on les réduit à 1200 px max et on les
-// convertit en JPEG pour éviter des prestations trop lourdes (chargement lent
-// de la page Prestations et de la Galerie, qui fusionne ces images).
+// Même réglage que le Catalogue des vendeurs : 800 px max + JPEG 0.82, pour des
+// prestations légères (chargement rapide de Prestations et de la Galerie, qui
+// fusionne ces images).
 function handleImagePreview(event) {
   const file = event.target.files[0];
   if (!file) return;
   if (!/^image\//.test(file.type)) { alert('Choisissez une image (JPG, PNG, WebP…).'); return; }
-  if (file.size > 8 * 1024 * 1024) { alert('Image trop lourde (maximum 8 Mo).'); return; }
+  if (file.size > 6 * 1024 * 1024) { alert('Image trop lourde (maximum 6 Mo).'); return; }
   const reader = new FileReader();
   reader.onerror = function () { alert('Impossible de lire ce fichier.'); };
   reader.onload = function (e) {
     const img = new Image();
     img.onerror = function () { alert('Format d\'image non reconnu.'); };
     img.onload = function () {
-      const max = 1200;
+      const max = 800;
       const w = img.naturalWidth || img.width;
       const h = img.naturalHeight || img.height;
       const preview = document.getElementById('form-image-preview');
@@ -905,7 +905,7 @@ function handleImagePreview(event) {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, cw, ch);
         ctx.drawImage(img, 0, 0, cw, ch);
-        result = canvas.toDataURL('image/jpeg', 0.85);
+        result = canvas.toDataURL('image/jpeg', 0.82);
       }
       preview.src = result;
       preview.classList.remove('hidden');
