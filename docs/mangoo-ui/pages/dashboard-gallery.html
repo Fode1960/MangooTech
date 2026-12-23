@@ -630,6 +630,35 @@ html.dark {
     return null;
   }
 
+  // Une photo issue d'une Prestation réutilise la catégorie de la prestation
+  // source (libellé, icône, dégradé), sinon on retombe sur la catégorie Galerie.
+  function prestationCategory(p) {
+    var mp = window.MangooPrestations;
+    var c = mp && mp.categoryById ? mp.categoryById(p.category) : null;
+    return c;
+  }
+  function photoCategoryLabel(p) {
+    if (p.source === 'prestation') {
+      var c = prestationCategory(p);
+      return c ? c.label : (p.prestationName || 'Prestation');
+    }
+    return MG.categoryLabel(p.category);
+  }
+  function photoCategoryIcon(p) {
+    if (p.source === 'prestation') {
+      var c = prestationCategory(p);
+      return c ? c.icon : 'briefcase';
+    }
+    return MG.categoryIcon(p.category);
+  }
+  function photoCategoryGradient(p) {
+    if (p.source === 'prestation') {
+      var c = prestationCategory(p);
+      return c ? c.gradient : 'linear-gradient(135deg,#e5e7eb,#9ca3af)';
+    }
+    return MG.categoryGradient(p.category);
+  }
+
   function currentTerm() {
     var t = '';
     if (searchInput && searchInput.value) t = searchInput.value;
@@ -665,7 +694,7 @@ html.dark {
     var term = currentTerm();
     return sortPhotos(photos).filter(function (p) {
       var okCat = activeCategory === 'all' || p.category === activeCategory;
-      var okSearch = !term || fold(p.name + ' ' + MG.categoryLabel(p.category)).indexOf(term) !== -1;
+      var okSearch = !term || fold(p.name + ' ' + photoCategoryLabel(p) + ' ' + (p.prestationName || '')).indexOf(term) !== -1;
       return okCat && okSearch;
     });
   }
@@ -716,9 +745,19 @@ html.dark {
       grid.innerHTML = '<div class="col-span-full flex flex-col items-center justify-center py-12 text-center"><i data-lucide="images" class="w-10 h-10 text-[rgb(var(--mgt-border))] mb-3"></i><p class="text-sm font-medium text-[rgb(var(--mgt-foreground))]">Aucune donnée disponible</p><p class="text-xs text-[rgb(var(--mgt-muted-foreground))] mt-1">Ajoutez vos premières photos pour remplir la galerie.</p></div>';
     } else {
       grid.innerHTML = visible.map(function (p) {
-        var star = p.featured
-          ? '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Retirer des photos en avant" class="absolute top-2 right-2 text-yellow-300 drop-shadow"><i data-lucide="star" class="w-4 h-4 fill-current"></i></button>'
-          : '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Mettre en avant" class="absolute top-2 right-2 text-white/70 hover:text-white drop-shadow"><i data-lucide="star" class="w-4 h-4"></i></button>';
+        var isPrestation = p.source === 'prestation';
+        var star = '';
+        var editBtn = '';
+        var delBtn = '';
+        if (isPrestation) {
+          star = '<span class="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/90 text-[rgb(var(--mgt-primary-800))]"><i data-lucide="briefcase" class="w-3 h-3"></i> Prestation</span>';
+        } else {
+          star = p.featured
+            ? '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Retirer des photos en avant" class="absolute top-2 right-2 text-yellow-300 drop-shadow"><i data-lucide="star" class="w-4 h-4 fill-current"></i></button>'
+            : '<button type="button" data-act="feature" data-id="' + esc(p.id) + '" title="Mettre en avant" class="absolute top-2 right-2 text-white/70 hover:text-white drop-shadow"><i data-lucide="star" class="w-4 h-4"></i></button>';
+          editBtn = '<button type="button" data-act="edit" data-id="' + esc(p.id) + '" title="Modifier" class="absolute bottom-2 right-11 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>';
+          delBtn = '<button type="button" data-act="del" data-id="' + esc(p.id) + '" title="Supprimer" class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>';
+        }
         var link = linkInfo(p);
         var linkLine = link
           ? '<p class="mt-0.5 text-[11px] text-[rgb(var(--mgt-primary-600))] truncate"><i data-lucide="' + esc(link.icon) + '" class="w-3 h-3 inline-block mr-1 -mt-0.5"></i>' + esc(link.text) + '</p>'
@@ -728,12 +767,12 @@ html.dark {
           '<div class="relative h-40 overflow-hidden">' +
             (p.image
               ? '<img src="' + esc(p.image) + '" alt="' + esc(p.name) + '" class="absolute inset-0 w-full h-full object-contain" loading="lazy">'
-              : '<div class="absolute inset-0" style="background:' + MG.categoryGradient(p.category) + ';"></div>') +
-            '<div class="absolute inset-0 flex items-center justify-center text-white/80 opacity-0 group-hover:opacity-100 transition-opacity"><i data-lucide="' + esc(MG.categoryIcon(p.category)) + '" class="w-8 h-8"></i></div>' +
-            '<span class="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/40 text-white backdrop-blur">' + esc(MG.categoryLabel(p.category)) + '</span>' +
+              : '<div class="absolute inset-0" style="background:' + photoCategoryGradient(p) + ';"></div>') +
+            '<div class="absolute inset-0 flex items-center justify-center text-white/80 opacity-0 group-hover:opacity-100 transition-opacity"><i data-lucide="' + esc(photoCategoryIcon(p)) + '" class="w-8 h-8"></i></div>' +
+            '<span class="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/40 text-white backdrop-blur">' + esc(photoCategoryLabel(p)) + '</span>' +
             star +
-            '<button type="button" data-act="edit" data-id="' + esc(p.id) + '" title="Modifier" class="absolute bottom-2 right-11 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
-            '<button type="button" data-act="del" data-id="' + esc(p.id) + '" title="Supprimer" class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-black/55 text-white hover:bg-black/70 transition-colors"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
+            editBtn +
+            delBtn +
           '</div>' +
           '<div class="p-3">' +
             '<p class="text-sm font-semibold text-[rgb(var(--mgt-foreground))] truncate">' + esc(p.name) + '</p>' +
@@ -788,8 +827,33 @@ html.dark {
 
   function reload() {
     visibleCount = PAGE_SIZE;
-    return MG.api.list({ vendor: vendorId }).then(function (list) {
-      photos = Array.isArray(list) ? list : [];
+    var galleryPromise = MG.api.list({ vendor: vendorId }).catch(function () { return []; });
+    var prestationsPromise = (group !== 'commerce' && window.MangooPrestations)
+      ? MangooPrestations.api.list(vendorId).catch(function () { return []; })
+      : Promise.resolve([]);
+
+    return Promise.all([galleryPromise, prestationsPromise]).then(function (results) {
+      var galleryPhotos = Array.isArray(results[0]) ? results[0] : [];
+      var prestations = Array.isArray(results[1]) ? results[1] : [];
+      var fromPrestations = prestations.filter(function (p) { return p && p.image; }).map(function (p) {
+        return {
+          id: 'prestation-' + p.id,
+          name: p.name || 'Prestation',
+          image: p.image,
+          category: p.category || 'maison-services',
+          type: 'photo',
+          featured: false,
+          author: vendorName,
+          views: 0,
+          likes: 0,
+          date: '',
+          createdAt: p.createdAt || p.updatedAt || '',
+          prestationId: p.id,
+          prestationName: p.name || '',
+          source: 'prestation'
+        };
+      });
+      photos = galleryPhotos.concat(fromPrestations);
       renderKPIs();
       renderBeforeAfter();
       renderGrid();
