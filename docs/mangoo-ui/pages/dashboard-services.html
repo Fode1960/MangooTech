@@ -537,7 +537,7 @@ html.dark {
                 <p class="text-sm text-[rgb(var(--mgt-muted-foreground))]">Cliquez pour ajouter une image</p>
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">PNG, JPG, WEBP - 5 Mo max</p>
                 <input type="file" id="form-image-input" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handleImagePreview(event)">
-                <img id="form-image-preview" src="" alt="Apercu" class="hidden w-full max-h-40 object-cover rounded-lg mt-2">
+                <img id="form-image-preview" src="" alt="Apercu" class="hidden w-full max-h-40 object-contain rounded-lg mt-2">
               </div>
             </div>
             <!-- Disponibilite toggle -->
@@ -648,7 +648,7 @@ function renderServices() {
   grid.innerHTML = filtered.map(s => {
     const cat = MangooPrestations.categoryById(s.category);
     const imgHtml = s.image
-      ? '<img src="' + s.image + '" alt="' + escapeHtml(s.name) + '" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">'
+      ? '<img src="' + s.image + '" alt="' + escapeHtml(s.name) + '" class="absolute inset-0 w-full h-full object-contain" onerror="this.remove()">'
       : '';
     const placeholderStyle = s.image ? 'background:#f1f5f9;' : 'background:' + cat.gradient + ';';
     const iconHtml = s.image
