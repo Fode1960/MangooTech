@@ -60,6 +60,16 @@ try {
   console.warn('[Paiement] module orange-money.cjs indisponible — Orange Money désactivé :', e.message);
 }
 
+// Module d'intégration Bictorys (agrégateur : Wave, Orange Money, MTN MoMo,
+// Moov). Chargé de façon défensive : si bictorys.cjs est absent ou si la clé
+// publique manque, Bictorys est simplement désactivé (le mode démo reste actif).
+let bictorys = null;
+try {
+  bictorys = require('./bictorys.cjs');
+} catch (e) {
+  console.warn('[Paiement] module bictorys.cjs indisponible — Bictorys désactivé :', e.message);
+}
+
 // Module d'envoi d'e-mails transactionnels (Brevo SMTP). Chargé de façon
 // défensive : si `email.cjs` / `nodemailer` ou les variables BREVO_* manquent,
 // `isConfigured()` renvoie false et les envois sont désactivés (les codes 2FA
@@ -4629,7 +4639,11 @@ function operatorById(id) { return MOBILE_MONEY_OPERATORS[id] || null; }
 function operatorConfigured(id) {
   const op = operatorById(id);
   if (!op) return false;
-  return op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; });
+  if (op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; })) return true;
+  // Bictorys (agrégateur) peut porter l'opérateur en mode réel : on le
+  // considère alors comme configuré même si ses clés directes sont absentes.
+  if (bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(id)) return true;
+  return false;
 }
 
 // Mode de paiement global. Par défaut « demo » : aucun appel réel à un
@@ -4713,6 +4727,9 @@ function paymentProviderFor(op) {
   if (paymentModeActive() !== 'live') return DemoPaymentProvider;
   if (op && op.id === 'wave' && wavePayment && wavePayment.configured()) return wavePayment.WavePaymentProvider;
   if (op && op.id === 'orange' && orangeMoney && orangeMoney.configured()) return orangeMoney.OrangeMoneyProvider;
+  // Bictorys (agrégateur) porte Wave / Orange / MTN / Moov quand il est
+  // configuré — prioritaire sur le mode démo, en dernier recours.
+  if (op && bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(op.id)) return bictorys.BictorysProvider;
   return DemoPaymentProvider;
 }
 
@@ -9940,7 +9957,7 @@ function handleHttp(req, res) {
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      if (!demo && provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
+      if (!demo && provider.id === 'demo') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
 
       const rawItems = Array.isArray(body.items) ? body.items : [];
       const items = rawItems.map(function (it) {
@@ -10103,7 +10120,7 @@ function handleHttp(req, res) {
       if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
       body = body || {};
       const provider = paymentProviderFor({ id: 'wave' });
-      if (provider.id !== 'wave') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement Wave non disponible (clés ou mode live manquants).' })); return; }
+      if (provider.id === 'demo') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement Wave non disponible (clés ou mode live manquants).' })); return; }
       const user = userFromReq(req);
       const amount = Math.round(Number(body.amount) || 0);
       if (amount <= 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Montant invalide.' })); return; }
@@ -10207,7 +10224,7 @@ function handleHttp(req, res) {
       const op = operatorById(opId);
       if (!op) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Opérateur inconnu : ' + opId })); return; }
       const provider = paymentProviderFor(op);
-      if (provider.id !== op.id) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
+      if (provider.id === 'demo') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Paiement ' + op.label + ' non disponible (clés ou mode live manquants).' })); return; }
       const user = userFromReq(req);
       const amount = Math.round(Number(body.amount) || 0);
       if (amount <= 0) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Montant invalide.' })); return; }
@@ -10261,7 +10278,7 @@ function handleHttp(req, res) {
     if (!txn) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Transaction introuvable.' })); return; }
     const op = operatorById(txn.operator);
     const provider = paymentProviderFor(op);
-    if (provider.id !== op.id) { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, status: txn.status, completed: txn.status === 'completed', transaction: txn })); return; }
+    if (provider.id === 'demo') { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ ok: true, status: txn.status, completed: txn.status === 'completed', transaction: txn })); return; }
     provider.confirm(txn).then(function (outcome) {
       if (outcome && outcome.success) { saveTransactions(); if (txn.status === 'completed') settleTransaction(txn); }
       res.writeHead(200, JSON_HEADERS);
@@ -10305,6 +10322,82 @@ function handleHttp(req, res) {
       res.end(JSON.stringify({ ok: true }));
     });
     req.on('error', function () { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'corps illisible' })); });
+    return;
+  }
+
+  /* -------- Webhook Bictorys (notification serveur→serveur) -------- *
+   *  SEUL mécanisme fiable pour le statut final (le polling est proscrit :
+   *  Bictorys bloque les requêtes répétitives via WAF 403). Le webhook
+   *  retrouve la commande par `paymentReference`, applique l'anti-fraude
+   *  (montant + devise), mémorise `subMerchantId` (routage agrégateur), puis
+   *  marque la transaction et déclenche le settlement. Toujours répondre 200
+   *  pour ne pas déclencher les 3 retries de Bictorys. */
+  if (urlPath === '/api/payment/bictorys/webhook') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    let raw = '';
+    req.on('data', function (c) { raw += c; if (raw.length > 1024 * 1024) req.destroy(); });
+    req.on('end', function () {
+      const ack = function () { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ received: true })); };
+      try {
+        if (!bictorys) { ack(); return; }
+        if (!bictorys.verifyWebhook(raw, req.headers)) {
+          console.warn('[Bictorys] webhook : signature invalide.');
+          ack(); return;
+        }
+        let payload = {};
+        try { payload = JSON.parse(raw || '{}'); } catch (e) { payload = {}; }
+
+        const txId = String(payload.id || payload.transactionId || '');
+        const status = String(payload.status || '');
+        const reference = String(payload.paymentReference || payload.merchantReference || '');
+        const amount = Math.round(Number(payload.amount) || 0);
+        const currency = String(payload.currency || 'XOF');
+        const subMerchantId = String(payload.subMerchantId || '');
+
+        // Routage : d'abord par référence de commande (unique), sinon par id
+        // Bictorys mémorisé en `operatorRef` lors de l'initiation.
+        let txn = reference ? transactions.find(function (t) { return t.reference === reference; }) : null;
+        if (!txn && txId) txn = transactions.find(function (t) { return t.operatorRef === txId; });
+
+        if (!txn) {
+          console.warn('[Bictorys] webhook : transaction introuvable (reference ' + reference + ', id ' + txId + ').');
+          ack(); return;
+        }
+
+        // Anti-fraude : montant + devise doivent correspondre à la commande.
+        if (currency !== DEVISE || (amount > 0 && amount !== Math.round(Number(txn.amount) || 0))) {
+          console.warn('[Bictorys] webhook : anti-fraude (attendu ' + Math.round(Number(txn.amount) || 0) + ' ' + DEVISE + ', reçu ' + amount + ' ' + currency + ').');
+          ack(); return;
+        }
+
+        if (subMerchantId) txn.subMerchantId = subMerchantId;
+
+        if (bictorys.isCompletedStatus(status)) {
+          if (txn.status !== 'completed') {
+            txn.status = 'completed';
+            txn.mode = 'live';
+            txn.paidAt = new Date().toISOString();
+            txn.providerRef = txId || txn.operatorRef;
+            saveTransactions();
+            settleTransaction(txn);
+          } else if (subMerchantId) {
+            saveTransactions();
+          }
+        } else if (bictorys.isFailedStatus(status)) {
+          if (txn.status !== 'failed') {
+            txn.status = 'failed';
+            txn.mode = 'live';
+            txn.failedReason = 'Statut Bictorys : ' + status;
+            saveTransactions();
+          }
+        }
+        ack();
+      } catch (e) {
+        console.error('[Bictorys] webhook error :', e.message);
+        ack();
+      }
+    });
+    req.on('error', function () { res.writeHead(200, JSON_HEADERS); res.end(JSON.stringify({ received: true })); });
     return;
   }
 
