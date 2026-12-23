@@ -1091,9 +1091,9 @@ html.dark {
 
       var media;
       if (s.image && /^data:/.test(s.image)) {
-        media = '<img src="' + s.image + '" alt="' + esc(s.name) + '" class="h-full w-full object-cover">';
+        media = '<img src="' + s.image + '" alt="' + esc(s.name) + '" class="h-full w-full object-contain">';
       } else if (s.image) {
-        media = '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '" class="h-full w-full object-cover" onerror="this.style.display=\'none\'">';
+        media = '<img src="' + esc(s.image) + '" alt="' + esc(s.name) + '" class="h-full w-full object-contain" onerror="this.style.display=\'none\'">';
       } else {
         media = '<div class="h-full w-full flex items-center justify-center"><i data-lucide="' + icon + '" class="h-12 w-12" style="color: ' + iconColor + ';"></i></div>';
       }
@@ -1105,7 +1105,7 @@ html.dark {
       card.style.backgroundColor = 'rgb(var(--mgt-card))';
       card.style.boxShadow = 'var(--mgt-shadow-sm)';
       card.innerHTML =
-        '<div class="mb-4 h-36 rounded-md overflow-hidden" style="border-radius: var(--mgt-radius-sm); background: ' + gradient + ';">' +
+        '<div class="mb-4 h-48 rounded-md overflow-hidden" style="border-radius: var(--mgt-radius-sm); background: ' + gradient + ';">' +
           media +
         '</div>' +
         '<div class="mb-2"><span class="caption font-semibold" style="color: ' + iconColor + ';">' +
