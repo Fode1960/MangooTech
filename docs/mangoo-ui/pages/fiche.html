@@ -1285,6 +1285,14 @@ html.dark {
   }
   loadPublicGallery();
 
+  // Temps réel : dès que le prestataire modifie sa galerie (étoile « En avant »,
+  // ajout ou suppression), on recharge la galerie publique sans recharger la page
+  // — le même canal WebSocket que le Live Shopping.
+  if (window.MangooConnect) {
+    MangooConnect.onGallery(function () { loadPublicGallery(); });
+    MangooConnect.subscribeGallery(vendorId);
+  }
+
   function setText(el, value) {
     if (el && value != null && value !== '') el.textContent = value;
   }

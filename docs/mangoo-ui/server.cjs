@@ -5186,6 +5186,23 @@ function convKey(a, b) { return [a, b].sort().join('|'); }
 function nowIso() { return new Date().toISOString(); }
 function send(ws, obj) { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); } catch (e) {} }
 
+// Diffuse un événement « la galerie a changé » aux clients qui consultent la
+// fiche publique du vendeur/prestataire ciblé (abonnement via `subscribe-gallery`).
+// C'est ce qui permet à un client (ex. Dida) de voir apparaître une photo mise
+// en avant en temps réel, sans recharger la page, dès que le professionnel
+// clique sur l'étoile dans son tableau de bord.
+function broadcastGalleryUpdate(vendorId) {
+  const vcanon = canonicalRoutingId(vendorId);
+  if (!vcanon) return;
+  clients.forEach((list) => {
+    list.forEach((c) => {
+      if (c.ws && c.ws.meta && canonicalRoutingId(c.ws.meta.galleryVendor) === vcanon) {
+        send(c.ws, { type: 'gallery-updated', vendorId: vcanon });
+      }
+    });
+  });
+}
+
 /* ------------------------------------------------------------------ *
  *  Présence
  * ------------------------------------------------------------------ */
@@ -5240,6 +5257,7 @@ function handleMessage(ws, msg) {
     case 'live-video-offer': handleLiveVideoOffer(ws, msg); break;
     case 'live-video-answer': handleLiveVideoAnswer(ws, msg); break;
     case 'live-video-ice': handleLiveVideoIce(ws, msg); break;
+    case 'subscribe-gallery': handleSubscribeGallery(ws, msg); break;
     case 'ping': send(ws, { type: 'pong' }); break;
   }
 }
@@ -5268,6 +5286,19 @@ function handleRegister(ws, msg) {
   // autre vendeur.
   send(ws, liveStateForWs(ws));
   broadcastPresence();
+}
+
+// Abonne la socket à la galerie publique d'un vendeur/prestataire. Les fiches
+// publiques appellent `subscribe-gallery` dès qu'elles connaissent le vendorId
+// qu'elles affichent. Le serveur mémorise cet identifiant dans `ws.meta` afin
+// que `broadcastGalleryUpdate` puisse cibler précisément les clients concernés.
+function handleSubscribeGallery(ws, msg) {
+  if (!ws || !ws.meta || !ws.meta.id) return;
+  const vcanon = canonicalRoutingId(msg && msg.vendorId);
+  ws.meta.galleryVendor = vcanon || '';
+  if (vcanon) {
+    send(ws, { type: 'gallery-subscribed', vendorId: vcanon });
+  }
 }
 
 /* --- Appels (signalisation WebRTC) --- */
@@ -7509,6 +7540,10 @@ function handleHttp(req, res) {
           galerie.push(p);
         }
         saveGalerie();
+        // Diffusion temps réel : les fiches publiques abonnées rechargent la
+        // galerie pour voir la mise en avant (ou tout autre changement) sans
+        // recharger la page — comme le live shopping.
+        broadcastGalleryUpdate(p.vendorId);
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true, photo: p }));
       });
@@ -7516,8 +7551,10 @@ function handleHttp(req, res) {
     }
     if (req.method === 'DELETE') {
       const id = queryParam(req, 'id');
+      const removed = galerie.find(function (p) { return p.id === id; });
       galerie = galerie.filter(function (p) { return p.id !== id; });
       saveGalerie();
+      if (removed && removed.vendorId) broadcastGalleryUpdate(removed.vendorId);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
       return;

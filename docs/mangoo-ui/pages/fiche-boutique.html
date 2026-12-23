@@ -2338,10 +2338,20 @@ window.__mgtInitBoutique = function () {
     .catch(function () {});
 
   // Galerie photos réelle : lit /galerie?vendor=… (aucune image fictive).
-  fetch('/galerie?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
-    .then(function (r) { return r.json(); })
-    .then(function (d) { renderGallery((d && d.galerie) || []); })
-    .catch(function () { renderGallery([]); });
+  function loadPublicGallery() {
+    fetch('/galerie?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderGallery((d && d.galerie) || []); })
+      .catch(function () { renderGallery([]); });
+  }
+  loadPublicGallery();
+
+  // Temps réel : recharger la galerie quand le vendeur la modifie (étoile
+  // « En avant », ajout, suppression), sans recharger la page.
+  if (window.MangooConnect) {
+    MangooConnect.onGallery(function () { loadPublicGallery(); });
+    MangooConnect.subscribeGallery(vendorId);
+  }
 })();
 </script>
 <script>

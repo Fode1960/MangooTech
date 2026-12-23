@@ -587,8 +587,19 @@
   var statusCbs = [];
   var typingCbs = [];
   var liveCbs = [];
+  // Abonnements à la galerie publique : permet à une fiche (prestataire ou
+  // boutique) de se re-rendre instantanément quand le professionnel change une
+  // photo (mise en avant, ajout, suppression) depuis son tableau de bord.
+  var galleryCbs = [];
+  var galleryVendor = '';
 
   function emit(list, arg) { list.forEach(function (cb) { try { cb(arg); } catch (e) {} }); }
+
+  function sendGallerySubscription() {
+    if (galleryVendor && isReal()) {
+      sendWS({ type: 'subscribe-gallery', vendorId: galleryVendor });
+    }
+  }
 
   // Notifie les abonnés `onCallEnded` quand un appel se termine. Appelé par
   // `endCall()`. Était référencé mais jamais défini, ce qui levait une
@@ -650,7 +661,7 @@
 
   function handleWS(msg) {
     switch (msg.type) {
-      case 'registered': registered = true; setConnState(connState); flushOutbox(); break;
+      case 'registered': registered = true; setConnState(connState); flushOutbox(); sendGallerySubscription(); break;
       case 'presence': emit(presenceCbs, msg.peers || []); break;
       case 'call-ring': onCallRing(msg); break;
       case 'call-cancelled': onCallCancelled(msg); break;
@@ -684,6 +695,7 @@
       case 'live-started': emit(liveCbs, { active: true, vendorId: msg.vendorId, vendorName: msg.vendorName, title: msg.title }); break;
       case 'live-ended': emit(liveCbs, { active: false }); break;
       case 'live-state': emit(liveCbs, { active: !!msg.active, vendorId: msg.vendorId, vendorName: msg.vendorName, title: msg.title, rooms: msg.rooms || [] }); break;
+      case 'gallery-updated': emit(galleryCbs, msg); break;
       case 'pong': break;
     }
   }
@@ -1651,6 +1663,21 @@
     },
     onTyping: function (cb) { typingCbs.push(cb); },
     onLive: function (cb) { liveCbs.push(cb); },
+    // S'abonner aux mises à jour de la galerie publique d'un vendeur/prestataire.
+    // La page appelante reçoit un événement dès que le professionnel modifie sa
+    // galerie (étoile « En avant », ajout, suppression) et peut alors recharger
+    // les données sans recharger la page.
+    onGallery: function (cb) { galleryCbs.push(cb); },
+    // Demande au serveur d'être notifié des changements de galerie du vendorId
+    // affiché. L'abonnement est (ré)émis automatiquement à chaque connexion et
+    // reconnexion WebSocket via `sendGallerySubscription()`.
+    subscribeGallery: function (vendorId) {
+      galleryVendor = String(vendorId || '');
+      if (!galleryVendor) return false;
+      if (isReal()) { sendGallerySubscription(); }
+      else { ensureGuest(); }
+      return true;
+    },
     onIncomingCall: function (cb) { incomingCallCbs.push(cb); },
     onCallEnded: function (cb) { callEndedCbs.push(cb); },
     onAppointment: function (cb) { appointmentCbs.push(cb); },
