@@ -1188,18 +1188,18 @@ html.dark {
           ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(232,97,12,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="star" class="h-3.5 w-3.5" style="fill: currentColor;"></i>En avant</span>'
           : '');
       var liked = isLiked(p.id);
-      var likeBtn = isPrestation ? '' : ('<button type="button" class="gal-like" data-id="' + esc(p.id) + '" title="J\'aime" style="position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s ease;font-family:var(--mgt-font-sans);' +
-        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgba(15,23,42,.55);color:#fff;backdrop-filter:blur(4px);') + '">' +
+      var likeBtn = isPrestation ? '' : ('<button type="button" class="gal-like" data-id="' + esc(p.id) + '" title="J\'aime" style="display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s ease;font-family:var(--mgt-font-sans);' +
+        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgb(var(--mgt-muted));color:rgb(var(--mgt-foreground));') + '">' +
         '<i data-lucide="heart" class="gal-like-icon" style="width:15px;height:15px;' + (liked ? 'fill:currentColor;' : '') + '"></i>' +
         '<span class="gal-like-count">' + formatCount(p.likes) + '</span>' +
         '</button>');
-      galGrid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" data-id="' + esc(p.id) + '"' + (isPrestation ? ' data-prestation="1"' : '') + ' style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-muted)); box-shadow: var(--mgt-shadow-sm);">' +
-        '<div class="relative h-56 md:h-72 rounded-lg overflow-hidden" style="border-radius: var(--mgt-radius-md);">' + media + badge + '</div>' +
-        likeBtn +
-        '<div class="absolute bottom-0 left-0 right-0 p-4 rounded-b-md" style="background: linear-gradient(transparent, rgba(15,23,42,.6)); border-radius: 0 0 var(--mgt-radius-md) var(--mgt-radius-md);">' +
-          '<div class="flex items-center justify-between gap-2">' +
-            '<span class="caption font-medium truncate" style="color: white; font-family: var(--mgt-font-sans);">' + esc(label) + '</span>' +
-            '<span class="inline-flex items-center gap-1 caption" style="color: white; font-family: var(--mgt-font-sans);"><i data-lucide="eye" style="width:15px;height:15px;"></i><span class="gal-view-count">' + formatCount(p.views) + '</span></span>' +
+      galGrid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" data-id="' + esc(p.id) + '"' + (isPrestation ? ' data-prestation="1"' : '') + ' style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); border:1px solid rgb(var(--mgt-border)); box-shadow: var(--mgt-shadow-sm);">' +
+        '<div class="relative h-56 md:h-72 overflow-hidden" style="border-radius: var(--mgt-radius-md) var(--mgt-radius-md) 0 0; background-color: rgb(var(--mgt-muted));">' + media + badge + '</div>' +
+        '<div style="padding:12px 14px;">' +
+          '<p class="caption font-medium truncate" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans); margin:0;">' + esc(label) + '</p>' +
+          '<div class="flex items-center justify-between gap-2" style="margin-top:10px;">' +
+            '<span class="inline-flex items-center gap-1 caption" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);"><i data-lucide="eye" style="width:15px;height:15px;"></i><span class="gal-view-count">' + formatCount(p.views) + '</span></span>' +
+            likeBtn +
           '</div>' +
         '</div>' +
       '</div>';
@@ -1220,8 +1220,8 @@ html.dark {
       if (likeCount) likeCount.textContent = formatCount(d.likes);
       if (viewCount) viewCount.textContent = formatCount(d.views);
       var liked = isLiked(id);
-      if (btn) btn.style.cssText = 'position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;font-family:var(--mgt-font-sans);' +
-        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgba(15,23,42,.55);color:#fff;backdrop-filter:blur(4px);');
+      if (btn) btn.style.cssText = 'display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;border:none;font-family:var(--mgt-font-sans);' +
+        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgb(var(--mgt-muted));color:rgb(var(--mgt-foreground));');
       if (icon) icon.style.fill = liked ? 'currentColor' : 'none';
     }
     grid.addEventListener('click', function (e) {
