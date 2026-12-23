@@ -431,7 +431,7 @@ html.dark {
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Client</span><span class="text-sm font-medium text-foreground text-right" id="drawerNom">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Email</span><span class="text-sm font-medium text-foreground text-right break-all" id="drawerEmail">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Téléphone</span><span class="text-sm font-medium text-foreground text-right" id="drawerTel">-</span></div>
-                    <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">PIN</span><span class="text-sm font-semibold text-foreground text-right tabular-nums" id="drawerPin">-</span></div>
+                    <div class="flex justify-between gap-4 items-center"><span class="text-sm text-muted-foreground">PIN</span><span class="flex items-center gap-2"><input type="text" id="drawerPin" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="—" class="w-20 text-right text-sm font-semibold tabular-nums bg-card border border-border rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-ring"><button id="btn-save-pin" class="text-xs font-medium px-2.5 py-1.5 rounded-lg text-white" style="background-color:rgb(var(--mgt-primary))">Enregistrer</button></span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Ville</span><span class="text-sm font-medium text-foreground text-right" id="drawerVille">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Inscription</span><span class="text-sm font-medium text-foreground text-right" id="drawerDate">-</span></div>
                 </div>
@@ -471,8 +471,10 @@ html.dark {
         return (p[0][0] + p[p.length - 1][0]).toUpperCase();
       }
       function set(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+      function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
 
       var clients = [];
+      var currentDrawerId = null;
 
       function renderKpis() {
         set('clients-kpi-total', String(clients.length));
@@ -521,12 +523,13 @@ html.dark {
       function findById(id) { return clients.find(function (c) { return c.id === id || c.userId === id; }); }
 
       function openDrawer(c) {
+        currentDrawerId = c.id;
         set('drawerTitle', c.name);
         set('drawerId', '#' + String(c.id).slice(0, 12));
         set('drawerNom', c.name);
         set('drawerEmail', c.email || '—');
         set('drawerTel', c.phone || '—');
-        set('drawerPin', c.pin || '—');
+        setVal('drawerPin', c.pin || '');
         set('drawerVille', c.city || '—');
         set('drawerDate', fmtDate(c.createdAt));
 
@@ -561,6 +564,27 @@ html.dark {
         sel.innerHTML = html;
       }
 
+      function savePin() {
+        var c = findById(currentDrawerId);
+        if (!c) return;
+        var pin = (document.getElementById('drawerPin').value || '').trim();
+        if (!/^\d{4}$/.test(pin)) { toast('Le PIN doit contenir exactement 4 chiffres.'); return; }
+        api('/api/admin/clients', { method: 'POST', body: JSON.stringify({ action: 'set-pin', id: c.id, pin: pin }) })
+          .then(function (res) {
+            if (res && res.ok) {
+              var nc = res.client;
+              var idx = clients.findIndex(function (x) { return x.id === nc.id || x.userId === nc.userId; });
+              if (idx >= 0) clients[idx] = nc; else clients.push(nc);
+              toast('PIN enregistré');
+              refresh();
+              openDrawer(nc);
+            } else {
+              toast((res && res.error) || 'Enregistrement impossible');
+            }
+          })
+          .catch(function () { toast('Erreur réseau'); });
+      }
+
       function refresh() {
         renderKpis();
         populateCityFilter();
@@ -579,6 +603,7 @@ html.dark {
       document.getElementById('client-search').addEventListener('input', renderTable);
       document.getElementById('filter-ville').addEventListener('change', renderTable);
       document.getElementById('btn-refresh').addEventListener('click', load);
+      document.getElementById('btn-save-pin').addEventListener('click', savePin);
 
       function load() {
         api('/api/admin/clients').then(function (res) {

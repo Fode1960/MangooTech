@@ -484,7 +484,7 @@ html.dark {
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Ville</span><span class="text-sm font-medium text-foreground text-right" id="drawerVille">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Téléphone</span><span class="text-sm font-medium text-foreground text-right" id="drawerTel">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Email</span><span class="text-sm font-medium text-foreground text-right break-all" id="drawerEmail">-</span></div>
-                    <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">PIN</span><span class="text-sm font-semibold text-foreground text-right tabular-nums" id="drawerPin">-</span></div>
+                    <div class="flex justify-between gap-4 items-center"><span class="text-sm text-muted-foreground">PIN</span><span class="flex items-center gap-2"><input type="text" id="drawerPin" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="—" class="w-20 text-right text-sm font-semibold tabular-nums bg-card border border-border rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-ring"><button id="btn-save-pin" class="text-xs font-medium px-2.5 py-1.5 rounded-lg text-white" style="background-color:rgb(var(--mgt-primary))">Enregistrer</button></span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Adresse</span><span class="text-sm font-medium text-foreground text-right" id="drawerAdresse">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Plan</span><span class="text-sm font-medium text-foreground text-right" id="drawerPlan">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Certification</span><span id="drawerBadge">-</span></div>
@@ -585,6 +585,7 @@ html.dark {
         return '<span class="text-xs px-2 py-1 rounded-full font-medium" style="background-color:rgb(var(--mgt-primary-50));color:rgb(var(--mgt-primary))">' + esc(label) + '</span>';
       }
       function set(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+      function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
 
       var prestataires = [];
       var currentDrawerId = null;
@@ -742,7 +743,7 @@ html.dark {
         set('drawerVille', p.city || '—');
         set('drawerTel', p.phone || '—');
         set('drawerEmail', p.email || '—');
-        set('drawerPin', p.pin || '—');
+        setVal('drawerPin', p.pin || '');
         set('drawerAdresse', p.address || '—');
         set('drawerPlan', p.plan || '—');
         set('drawerDate', fmtDate(p.createdAt));
@@ -828,6 +829,27 @@ html.dark {
           .catch(function () { toast('Erreur réseau'); });
       }
 
+      function savePin() {
+        var p = findById(currentDrawerId);
+        if (!p) return;
+        var pin = (document.getElementById('drawerPin').value || '').trim();
+        if (!/^\d{4}$/.test(pin)) { toast('Le PIN doit contenir exactement 4 chiffres.'); return; }
+        api('/api/admin/prestataires', { method: 'POST', body: JSON.stringify({ action: 'set-pin', vendorId: p.id, pin: pin }) })
+          .then(function (res) {
+            if (res && res.ok) {
+              var np = res.prestataire;
+              var idx = prestataires.findIndex(function (x) { return x.id === np.id || x.userId === np.userId; });
+              if (idx >= 0) prestataires[idx] = np; else prestataires.push(np);
+              toast('PIN enregistré');
+              refresh();
+              openDrawer(np);
+            } else {
+              toast((res && res.error) || 'Enregistrement impossible');
+            }
+          })
+          .catch(function () { toast('Erreur réseau'); });
+      }
+
       function refresh() {
         renderChips();
         renderKpis();
@@ -850,6 +872,7 @@ html.dark {
       document.getElementById('filter-cat').addEventListener('change', renderTable);
       document.getElementById('filter-ville').addEventListener('change', renderTable);
       document.getElementById('btn-refresh').addEventListener('click', load);
+      document.getElementById('btn-save-pin').addEventListener('click', savePin);
 
       function load() {
         api('/api/admin/prestataires').then(function (res) {

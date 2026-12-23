@@ -8380,6 +8380,22 @@ function handleHttp(req, res) {
           res.writeHead(200, JSON_HEADERS);
           res.end(JSON.stringify({ ok: true, deleted: true, vendorId: targetId }));
           return;
+        } else if (action === 'set-pin') {
+          const pin = String(body.pin || '').trim();
+          if (!/^\d{4}$/.test(pin)) {
+            res.writeHead(400, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Le PIN doit contenir exactement 4 chiffres.' }));
+            return;
+          }
+          targetUser.pinHash = hashSecret(pin);
+          targetUser.pin = pin;
+          targetUser.updatedAt = new Date().toISOString();
+          saveUsers();
+          pushHistory(targetDoc, 'set-pin', 'PIN défini', by);
+          saveVendorConfig();
+          res.writeHead(200, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: true, boutique: serializeBoutique(targetUser) }));
+          return;
         } else {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ ok: false, error: 'action inconnue' }));
@@ -8521,6 +8537,22 @@ function handleHttp(req, res) {
           res.writeHead(200, JSON_HEADERS);
           res.end(JSON.stringify({ ok: true, deleted: true, vendorId: targetId }));
           return;
+        } else if (action === 'set-pin') {
+          const pin = String(body.pin || '').trim();
+          if (!/^\d{4}$/.test(pin)) {
+            res.writeHead(400, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Le PIN doit contenir exactement 4 chiffres.' }));
+            return;
+          }
+          targetUser.pinHash = hashSecret(pin);
+          targetUser.pin = pin;
+          targetUser.updatedAt = new Date().toISOString();
+          saveUsers();
+          pushPrestaHistory(targetDoc, 'set-pin', 'PIN défini', by);
+          saveVendorConfig();
+          res.writeHead(200, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: true, prestataire: serializePrestataire(targetUser) }));
+          return;
         } else {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ ok: false, error: 'action inconnue' }));
@@ -8571,6 +8603,37 @@ function handleHttp(req, res) {
       });
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true, clients: list, total: list.length }));
+      return;
+    }
+
+    if (req.method === 'POST') {
+      readJsonBody(req, function (err, body) {
+        if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+        body = body || {};
+        const action = body.action;
+        const targetId = String(body.id || body.userId || '');
+        const targetUser = clientUsers.find(function (u) { return u.id === targetId; });
+        if (!targetUser) { res.writeHead(404, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Client introuvable.' })); return; }
+
+        if (action === 'set-pin') {
+          const pin = String(body.pin || '').trim();
+          if (!/^\d{4}$/.test(pin)) {
+            res.writeHead(400, JSON_HEADERS);
+            res.end(JSON.stringify({ ok: false, error: 'Le PIN doit contenir exactement 4 chiffres.' }));
+            return;
+          }
+          targetUser.pinHash = hashSecret(pin);
+          targetUser.pin = pin;
+          targetUser.updatedAt = new Date().toISOString();
+          saveUsers();
+          res.writeHead(200, JSON_HEADERS);
+          res.end(JSON.stringify({ ok: true, client: serializeClient(targetUser) }));
+          return;
+        }
+
+        res.writeHead(400, JSON_HEADERS);
+        res.end(JSON.stringify({ ok: false, error: 'action inconnue' }));
+      });
       return;
     }
 
