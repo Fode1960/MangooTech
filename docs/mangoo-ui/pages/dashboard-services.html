@@ -628,7 +628,7 @@ function renderServices() {
     filtered = filtered.filter(s => s.category === currentFilter);
   }
   if (searchTerm) {
-    filtered = filtered.filter(s => s.name.toLowerCase().includes(searchTerm) || s.description.toLowerCase().includes(searchTerm));
+    filtered = filtered.filter(s => (s.name || '').toLowerCase().includes(searchTerm) || (s.description || '').toLowerCase().includes(searchTerm));
   }
 
   const counter = document.getElementById('service-counter');
@@ -673,7 +673,7 @@ function renderServices() {
       <!-- Card body -->
       <div class="p-4">
         <h3 class="text-base font-semibold text-[rgb(var(--mgt-foreground))] mb-1 truncate">${escapeHtml(s.name)}</h3>
-        <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] line-clamp-2 mb-3">${escapeHtml(s.description)}</p>
+        <p class="text-xs text-[rgb(var(--mgt-muted-foreground))] line-clamp-2 mb-3">${escapeHtml(s.description || '')}</p>
         <div class="flex items-center justify-between mb-1">
           <span class="text-lg font-bold tabular-nums text-[rgb(var(--mgt-foreground))]">${MangooPrestations.formatPrice(s.price)} <span class="text-xs font-medium text-[rgb(var(--mgt-muted-foreground))]">FCFA</span></span>
           <span class="flex items-center gap-1 text-xs text-[rgb(var(--mgt-muted-foreground))]">
@@ -752,7 +752,7 @@ function openServiceForm(serviceId) {
     if (service) {
       document.getElementById('form-service-id').value = service.id;
       document.getElementById('form-name').value = service.name;
-      document.getElementById('form-description').value = service.description;
+      document.getElementById('form-description').value = service.description || '';
       document.getElementById('form-price').value = service.price;
       document.getElementById('form-duration').value = service.duration;
       document.getElementById('form-category').value = service.category || MangooPrestations.CATEGORIES[0].id;
