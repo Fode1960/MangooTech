@@ -1323,16 +1323,40 @@ function seedPrestations() {
   ];
 }
 
+// Garantit la présence du catalogue de référence (ex. DAN Coiffure) même si
+// data/prestations.json a déjà été persisté : le Persistent Disk de Render
+// conserve l'ancien état — dont un éventuel tableau vide issu d'un déploiement
+// antérieur. Ne supprime jamais les prestations existantes : complément seul.
+function ensureSeedPrestations() {
+  const seed = seedPrestations();
+  let changed = false;
+  seed.forEach(function (item) {
+    const exists = prestations.some(function (p) {
+      return p && (p.id === item.id || (p.vendorId === item.vendorId && p.name === item.name));
+    });
+    if (!exists) { prestations.push(item); changed = true; }
+  });
+  if (changed) savePrestations();
+  return changed;
+}
+
 function loadPrestations() {
+  let loaded = false;
   try {
     if (fs.existsSync(PRESTATIONS_FILE)) {
       const data = JSON.parse(fs.readFileSync(PRESTATIONS_FILE, 'utf8'));
-      if (Array.isArray(data)) { prestations = data; console.log('[Prestations] chargées :', prestations.length); return; }
+      if (Array.isArray(data)) { prestations = data; loaded = true; console.log('[Prestations] chargées :', prestations.length); }
     }
   } catch (e) { console.error('[Prestations] lecture impossible, réinitialisation :', e.message); }
-  prestations = seedPrestations();
-  savePrestations();
-  console.log('[Prestations] seed initial :', prestations.length);
+
+  if (!loaded) {
+    prestations = seedPrestations();
+    console.log('[Prestations] seed initial :', prestations.length);
+  }
+
+  if (ensureSeedPrestations()) {
+    console.log('[Prestations] catalogue de référence réconcilié :', prestations.length);
+  }
 }
 
 function savePrestations() {
