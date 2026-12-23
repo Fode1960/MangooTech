@@ -2894,8 +2894,7 @@ const KNOWN_VENDOR_FIXES = [
       lng: 3.4259,
       phone: '+33610498123',
       category: 'autre',
-      plan: 'decouverte',
-      status: 'en_attente'
+      plan: 'decouverte'
     }
   },
   {
