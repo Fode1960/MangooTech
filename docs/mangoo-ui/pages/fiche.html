@@ -1178,19 +1178,22 @@ html.dark {
     photos.forEach(function (p) {
       if (!p) return;
       var label = p.name || p.category || 'Photo';
+      var isPrestation = p.source === 'prestation';
       var media = (p.image && String(p.image).trim())
-        ? '<img src="' + esc(p.image) + '" alt="' + esc(label) + '" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">'
+        ? '<img src="' + esc(p.image) + '" alt="' + esc(label) + '" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;">'
         : '<div class="flex items-center justify-center h-full w-full" style="background-color: rgb(var(--mgt-muted));"><i data-lucide="image" class="h-10 w-10" style="color: rgb(var(--mgt-muted-foreground));"></i></div>';
-      var badge = p.featured
-        ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(232,97,12,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="star" class="h-3.5 w-3.5" style="fill: currentColor;"></i>En avant</span>'
-        : '';
+      var badge = isPrestation
+        ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(26,92,42,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="briefcase" class="h-3.5 w-3.5"></i>Prestation</span>'
+        : (p.featured
+          ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(232,97,12,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="star" class="h-3.5 w-3.5" style="fill: currentColor;"></i>En avant</span>'
+          : '');
       var liked = isLiked(p.id);
-      var likeBtn = '<button type="button" class="gal-like" data-id="' + esc(p.id) + '" title="J\'aime" style="position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s ease;font-family:var(--mgt-font-sans);' +
+      var likeBtn = isPrestation ? '' : ('<button type="button" class="gal-like" data-id="' + esc(p.id) + '" title="J\'aime" style="position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s ease;font-family:var(--mgt-font-sans);' +
         (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgba(15,23,42,.55);color:#fff;backdrop-filter:blur(4px);') + '">' +
         '<i data-lucide="heart" class="gal-like-icon" style="width:15px;height:15px;' + (liked ? 'fill:currentColor;' : '') + '"></i>' +
         '<span class="gal-like-count">' + formatCount(p.likes) + '</span>' +
-        '</button>';
-      galGrid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" data-id="' + esc(p.id) + '" style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-muted)); box-shadow: var(--mgt-shadow-sm);">' +
+        '</button>');
+      galGrid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" data-id="' + esc(p.id) + '"' + (isPrestation ? ' data-prestation="1"' : '') + ' style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-muted)); box-shadow: var(--mgt-shadow-sm);">' +
         '<div class="relative h-56 md:h-72 rounded-lg overflow-hidden" style="border-radius: var(--mgt-radius-md);">' + media + badge + '</div>' +
         likeBtn +
         '<div class="absolute bottom-0 left-0 right-0 p-4 rounded-b-md" style="background: linear-gradient(transparent, rgba(15,23,42,.6)); border-radius: 0 0 var(--mgt-radius-md) var(--mgt-radius-md);">' +
@@ -1239,7 +1242,7 @@ html.dark {
           if (!en.isIntersecting) return;
           var el = en.target;
           var id = el.getAttribute('data-id');
-          if (!id || viewed[id]) return;
+          if (!id || viewed[id] || el.getAttribute('data-prestation') === '1') return;
           viewed[id] = true;
           io.unobserve(el);
           fetch('/galerie/engage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, action: 'view' }) })
@@ -1252,10 +1255,35 @@ html.dark {
       for (var i = 0; i < cards.length; i++) io.observe(cards[i]);
     }
   }
-  fetch('/galerie?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
-    .then(function (r) { return r.json(); })
-    .then(function (d) { renderGallery((d && d.galerie) || []); })
-    .catch(function () { renderGallery([]); });
+  function loadPublicGallery() {
+    var galleryPromise = fetch('/galerie?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { return (d && Array.isArray(d.galerie)) ? d.galerie : []; })
+      .catch(function () { return []; });
+    var prestationsPromise = (window.MangooPrestations && window.MangooPrestations.api)
+      ? window.MangooPrestations.api.list(vendorId).catch(function () { return []; })
+      : Promise.resolve([]);
+    Promise.all([galleryPromise, prestationsPromise]).then(function (results) {
+      var galleryPhotos = results[0] || [];
+      var prestations = results[1] || [];
+      // Les photos des prestations sont aussi présentées dans la galerie,
+      // comme dans le tableau de bord, pour un total identique des deux côtés.
+      var fromPrestations = prestations.filter(function (p) { return p && p.image; }).map(function (p) {
+        return {
+          id: 'prestation-' + p.id,
+          name: p.name || 'Prestation',
+          image: p.image,
+          category: p.category || '',
+          source: 'prestation',
+          featured: false,
+          views: 0,
+          likes: 0
+        };
+      });
+      renderGallery(galleryPhotos.concat(fromPrestations));
+    }).catch(function () { renderGallery([]); });
+  }
+  loadPublicGallery();
 
   function setText(el, value) {
     if (el && value != null && value !== '') el.textContent = value;
