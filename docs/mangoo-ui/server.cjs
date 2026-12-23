@@ -1502,6 +1502,67 @@ function saveGalerie() {
 }
 
 /* ------------------------------------------------------------------ *
+ *  Migration images : compression serveur des visuels déjà stockés.
+ *  Les prestations/galerie créées avant l'ajout de la compression côté
+ *  client contiennent des data URL lourdes. On les redimensionne ici
+ *  (800 px max, JPEG 0.82) pour accélérer Prestations et Galerie.
+ * ------------------------------------------------------------------ */
+function migrateImageSizes() {
+  let sharp = null;
+  try { sharp = require('sharp'); } catch (e) { /* sharp absent : on ignore */ }
+  if (!sharp) return;
+
+  const MAX = 800;
+  const QUALITY = 82;
+  const MIN_BYTES = 250 * 1024; // on ne recompresse que les visuels lourds
+
+  async function shrink(src) {
+    if (!src || typeof src !== 'string') return src;
+    const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(src);
+    if (!m) return src; // SVG ou autre format : laissé tel quel
+    let buf;
+    try { buf = Buffer.from(m[2], 'base64'); } catch (e) { return src; }
+    if (buf.length < MIN_BYTES) return src;
+    try {
+      const img = sharp(buf, { failOn: 'none' }).rotate();
+      const meta = await img.metadata();
+      const w = meta && meta.width ? meta.width : 0;
+      const h = meta && meta.height ? meta.height : 0;
+      let pipe = img;
+      if (w > MAX || h > MAX) {
+        pipe = pipe.resize(MAX, MAX, { fit: 'inside', withoutEnlargement: true });
+      }
+      const out = await pipe.jpeg({ quality: QUALITY, mozjpeg: true }).toBuffer();
+      if (!out || out.length >= buf.length) return src; // garde l'original si pas de gain
+      return 'data:image/jpeg;base64,' + out.toString('base64');
+    } catch (e) { return src; }
+  }
+
+  (async function () {
+    let changed = false;
+    for (let i = 0; i < prestations.length; i++) {
+      const p = prestations[i];
+      if (p && p.image) {
+        const out = await shrink(p.image);
+        if (out !== p.image) { p.image = out; changed = true; }
+      }
+    }
+    for (let i = 0; i < galerie.length; i++) {
+      const g = galerie[i];
+      if (g && g.image) {
+        const out = await shrink(g.image);
+        if (out !== g.image) { g.image = out; changed = true; }
+      }
+    }
+    if (changed) {
+      savePrestations();
+      saveGalerie();
+      console.log('[Migration images] visuels compressés côté serveur.');
+    }
+  })().catch(function (e) { console.error('[Migration images] échec :', e && e.message); });
+}
+
+/* ------------------------------------------------------------------ *
  *  État Boosters (badges de visibilité payants du prestataire)
  *  Persistance simple : data/boosters.json (activations) +
  *  data/booster-stats.json (KPIs agrégés).
@@ -11742,6 +11803,7 @@ linkInventaireToCatalogue();
 loadInventaireMouvements();
 loadReapproCommandes();
 loadGalerie();
+migrateImageSizes();
 loadBoosters();
 loadBoosterStats();
 loadTrials();

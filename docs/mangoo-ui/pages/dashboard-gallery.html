@@ -478,7 +478,7 @@ html.dark {
                 <i data-lucide="images" class="w-5 h-5 text-[rgb(var(--mgt-primary))]"></i>
               </div>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]">
-                <i data-lucide="trending-up" class="w-3 h-3"></i> 0
+                <i data-lucide="trending-up" class="w-3 h-3"></i> <span data-kpi-photos-badge>—</span>
               </span>
             </div>
             <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Photos publiées</p>
@@ -491,7 +491,7 @@ html.dark {
                 <i data-lucide="eye" class="w-5 h-5 text-[rgb(var(--mgt-accent))]"></i>
               </div>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]">
-                <i data-lucide="trending-up" class="w-3 h-3"></i> 0%
+                <i data-lucide="trending-up" class="w-3 h-3"></i> <span data-kpi-views-badge>—</span>
               </span>
             </div>
             <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Vues totales</p>
@@ -504,7 +504,7 @@ html.dark {
                 <i data-lucide="heart" class="w-5 h-5 text-[rgb(var(--mgt-primary))]"></i>
               </div>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-success)/0.15)] text-[rgb(var(--mgt-primary-600))]">
-                <i data-lucide="trending-up" class="w-3 h-3"></i> 0%
+                <i data-lucide="trending-up" class="w-3 h-3"></i> <span data-kpi-likes-badge>—</span>
               </span>
             </div>
             <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Mentions J'aime</p>
@@ -517,7 +517,7 @@ html.dark {
                 <i data-lucide="star" class="w-5 h-5 text-[rgb(var(--mgt-accent))]"></i>
               </div>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[rgb(var(--mgt-primary-50))] text-[rgb(var(--mgt-primary-700))]">
-                <i data-lucide="sparkles" class="w-3 h-3"></i> 0
+                <i data-lucide="sparkles" class="w-3 h-3"></i> <span data-kpi-featured-badge>—</span>
               </span>
             </div>
             <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-1">Photos en avant</p>
@@ -702,16 +702,28 @@ html.dark {
   function renderKPIs() {
     var views = 0, likes = 0, featured = 0;
     photos.forEach(function (p) { views += Number(p.views) || 0; likes += Number(p.likes) || 0; if (p.featured) featured++; });
-    setText('data-kpi-photos', photos.length);
+    var n = photos.length;
+    var avgViews = n ? Math.round(views / n) : 0;
+    var avgLikes = n ? Math.round(likes / n) : 0;
+    setText('data-kpi-photos', n);
     setText('data-kpi-views', MG.formatNumber(views));
     setText('data-kpi-likes', MG.formatNumber(likes));
     setText('data-kpi-featured', featured);
+    setText('data-kpi-photos-badge', n + ' photo' + (n > 1 ? 's' : ''));
+    setText('data-kpi-views-badge', '≈ ' + MG.formatNumber(avgViews) + ' / photo');
+    setText('data-kpi-likes-badge', '≈ ' + MG.formatNumber(avgLikes) + ' / photo');
+    setText('data-kpi-featured-badge', featured + ' en avant');
   }
 
   function renderBeforeAfter() {
     if (!beforeAfter) return;
     var list = photos.filter(function (p) { return p.type === 'avant-apres'; }).slice(0, 3);
-    if (!list.length) { beforeAfter.innerHTML = ''; return; }
+    if (!list.length) {
+      beforeAfter.innerHTML = '';
+      if (beforeAfterSection) beforeAfterSection.style.display = 'none';
+      return;
+    }
+    if (beforeAfterSection) beforeAfterSection.style.display = '';
     beforeAfter.innerHTML = list.map(function (p) {
       var link = linkInfo(p);
       var linkLine = link ? '<p class="caption text-[rgb(var(--mgt-primary-600))] mt-1 truncate"><i data-lucide="' + esc(link.icon) + '" class="w-3 h-3 inline-block mr-1 -mt-0.5"></i>' + esc(link.text) + '</p>' : '';
