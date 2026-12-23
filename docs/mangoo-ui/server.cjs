@@ -1250,6 +1250,17 @@ function loadPrestations() {
     prestations = seedPrestations();
     console.log('[Prestations] seed initial :', prestations.length);
   }
+
+  // Migration : les prestations créées avant l'ajout des timestamps n'ont pas
+  // de createdAt/updatedAt. On les complète pour un tri stable dans la galerie
+  // (les photos de prestations y sont fusionnées et triées par date d'ajout).
+  let migrated = false;
+  const now = new Date().toISOString();
+  prestations.forEach(function (p) {
+    if (p && !p.createdAt) { p.createdAt = p.updatedAt || now; migrated = true; }
+    if (p && !p.updatedAt) { p.updatedAt = p.createdAt || now; migrated = true; }
+  });
+  if (migrated) { savePrestations(); console.log('[Prestations] timestamps complétés.'); }
 }
 
 function savePrestations() {
@@ -7088,12 +7099,19 @@ function handleHttp(req, res) {
           vendorId: String(body.vendorId || ''),
           vendorName: String(body.vendorName || '')
         };
+        const now = new Date().toISOString();
         if (body.id) {
           const idx = prestations.findIndex(function (x) { return x.id === body.id; });
-          if (idx >= 0) { prestations[idx] = Object.assign({}, prestations[idx], p, { id: body.id }); }
-          else { p.id = String(body.id); prestations.push(p); }
+          if (idx >= 0) {
+            p.createdAt = prestations[idx].createdAt || now;
+            p.updatedAt = now;
+            prestations[idx] = Object.assign({}, prestations[idx], p, { id: body.id });
+          }
+          else { p.id = String(body.id); p.createdAt = now; p.updatedAt = now; prestations.push(p); }
         } else {
           p.id = rand();
+          p.createdAt = now;
+          p.updatedAt = now;
           prestations.push(p);
         }
         savePrestations();
