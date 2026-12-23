@@ -1114,7 +1114,7 @@ html.dark {
       var vendor = (window.MangooVendor && window.MangooVendor.current) ? window.MangooVendor.current() : null;
       if (!vendor) return;
       var isVendeur = vendor.role === 'vendeur';
-      var vendorId = vendor.vendorId || (isVendeur ? 'pro-41cafa4bcb31' : 'pro-eb10536cd12d');
+      var vendorId = vendor.vendorId || 'pro-41cafa4bcb31';
       var page = isVendeur ? 'fiche-boutique.html' : 'fiche.html';
       var label = isVendeur ? 'Voir ma boutique' : 'Voir ma fiche';
       var link = document.getElementById('btn-view-store');

@@ -739,7 +739,7 @@ html.dark {
         try { u = JSON.parse(localStorage.getItem('mgt_vendor_identity_v1') || 'null'); } catch (e) { u = null; }
         if (u && u.vendorId) return { id: u.vendorId, name: u.name || 'DAN Boutique' };
         // Source canonique partagée : identifie le professionnel réel (DAN
-        // Coiffure → pro-eb10536cd12d) sans jamais replier sur une boutique.
+        // Boutique → pro-41cafa4bcb31) sans jamais replier sur une boutique.
         try {
           if (window.MangooVendor && typeof window.MangooVendor.connectedVendorId === 'function') {
             var vid = window.MangooVendor.connectedVendorId();

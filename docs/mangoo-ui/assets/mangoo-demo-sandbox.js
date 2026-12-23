@@ -9,8 +9,8 @@
  *      est interceptée et appliquée en mémoire (jamais envoyée au serveur).
  *      Les listes principales (catalogue, prestations, inventaire, galerie)
  *      sont fusionnées en mémoire : on peut ajouter/modifier/supprimer et voir
- *      le résultat dans la page, sans toucher aux comptes réels DAN Boutique /
- *      DAN Coiffure. Tout est réinitialisé au rechargement.
+ *      le résultat dans la page, sans toucher au compte réel DAN Boutique.
+ *      Tout est réinitialisé au rechargement.
  *   3. Le badge « Mode démo » + la réécriture des liens internes du dashboard
  *      pour conserver `?demo=` lors de la navigation (le rôle reste dans l'URL,
  *      jamais en sessionStorage, pour ne pas contaminer les pages publiques).

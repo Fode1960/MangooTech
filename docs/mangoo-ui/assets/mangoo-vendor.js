@@ -29,25 +29,12 @@
     plan: 'decouverte'
   };
 
-  // Identités de démonstration publiques (aperçu via ?demo=prestataire|boutique).
-  // Permet d'explorer les DEUX rôles sans session : prestataire de service
-  // (DAN Coiffure) et vendeur / boutique (DAN Boutique).
+  // Identité de démonstration publique (aperçu via ?demo=boutique) : vendeur /
+  // boutique (DAN Boutique).
   // Les coordonnées de contact (téléphone/email) restent vides : elles sont
   // fournies par la source serveur (vendor-config / session) en production,
   // jamais par un seed fictif.
   var DEMO_VENDORS = {
-    prestataire: {
-      vendorId: 'pro-eb10536cd12d',
-      name: 'DAN Coiffure',
-      role: 'prestataire',
-      category: 'salon',
-      phone: '',
-      email: '',
-      city: 'Paris',
-      rating: '—',
-      verified: false,
-      plan: 'decouverte'
-    },
     boutique: {
       vendorId: 'pro-41cafa4bcb31',
       name: 'DAN Boutique',
@@ -64,9 +51,9 @@
 
   function demoRoleFromUrl() {
     try {
-      var m = /[?&]demo=(prestataire|boutique|vendeur)\b/.exec(location.search);
+      var m = /[?&]demo=(boutique|vendeur)\b/.exec(location.search);
       if (!m) return null;
-      return m[1] === 'vendeur' ? 'boutique' : m[1];
+      return 'boutique';
     } catch (e) { return null; }
   }
 
@@ -117,7 +104,7 @@
   }
 
   function current() {
-    // Aperçu démo public (?demo=prestataire|boutique) : identité fixe, lue sans
+    // Aperçu démo public (?demo=boutique) : identité fixe, lue sans
     // écrire dans le localStorage (ne pollue pas la vraie session mgt_user).
     // La détection passe par MangooDemo quand il est présent (rôle conservé en
     // sessionStorage lors de la navigation entre pages du dashboard).
@@ -321,8 +308,7 @@
   var WALLETS_KEY = 'mgt_vendor_wallets_v1';
 
   var SEED_WALLETS = [
-    { vendorId: 'pro-41cafa4bcb31', name: 'DAN Boutique', balance: 0, currency: 'XOF' },
-    { vendorId: 'pro-eb10536cd12d', name: 'DAN Coiffure', balance: 0, currency: 'XOF' }
+    { vendorId: 'pro-41cafa4bcb31', name: 'DAN Boutique', balance: 0, currency: 'XOF' }
   ];
 
   function readWallets() {

@@ -362,7 +362,7 @@ html.dark {
               <span id="vendor-open">Fermé aujourd'hui</span>
             </span>
           </div>
-          <h1 id="vendor-title" class="h1" style="color: rgb(var(--mgt-primary-foreground));">DAN Coiffure</h1>
+          <h1 id="vendor-title" class="h1" style="color: rgb(var(--mgt-primary-foreground));">DAN Boutique</h1>
           <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:justify-start">
             <div class="flex items-center gap-1">
               <i data-lucide="star" class="h-4 w-4 fill-current" style="color: rgb(var(--mgt-accent-300));"></i>
@@ -1429,7 +1429,7 @@ html.dark {
 <script>
 (function () {
   var WELCOME_DURATION = 24; // secondes simulées (durée indicative du message vocal)
-  var WELCOME_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-eb10536cd12d';
+  var WELCOME_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
 
   // Message d'accueil personnalisé : utilise le nom réel du prestataire (chargé
   // via /api/vendor-config), jamais un nom codé en dur.
@@ -1584,7 +1584,7 @@ html.dark {
     promo: 'Promotion en cours : profitez de remises sur une sélection de nos prestations et produits, dans la limite des stocks disponibles.',
     new: 'Nouveau chez nous : découvrez nos dernières offres et nouveautés du moment.'
   };
-  var BADGE_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-eb10536cd12d';
+  var BADGE_VENDOR = (window._mcpVendor && window._mcpVendor.vendorId) || 'pro-41cafa4bcb31';
   function hydrateBadges() {
     if (!window.MangooWelcomeAudio || !window.MangooWelcomeAudio.hydrateBadge) return;
     fetch('/api/vendor-config?vendor=' + encodeURIComponent(BADGE_VENDOR), { headers: { 'Accept': 'application/json' } })

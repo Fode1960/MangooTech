@@ -232,10 +232,6 @@ const ADMIN_PASSWORD_RESET = process.env.ADMIN_PASSWORD_RESET || '';
 const ADMIN_PIN_RESET = process.env.ADMIN_PIN_RESET || '';
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@mangoo.tech';
 const SUPPORT_PIN = process.env.SUPPORT_PIN || '';
-// PIN de connexion du compte prestataire DAN Coiffure (pro-eb10536cd12d).
-// Compte non privilégié : un PIN par défaut suffit pour la connexion équipe,
-// surchargeable via DAN_COIFFURE_PIN si besoin.
-const DAN_COIFFURE_PIN = process.env.DAN_COIFFURE_PIN || '2468';
 const FORCE_HTTPS_ADMIN = String(process.env.FORCE_HTTPS_ADMIN || 'true').toLowerCase() !== 'false';
 // Hôte canonique de l'application (apex). `www.<CANONICAL_HOST>` est redirigé
 // vers `<CANONICAL_HOST>` pour garantir une origine unique à localStorage (qui
@@ -1236,108 +1232,9 @@ const PRESTATIONS_FILE = dataPath('prestations.json');
 let prestations = [];
 
 function seedPrestations() {
-  // Prestations réelles de DAN Coiffure (pro-eb10536cd12d). Elles vivent ici car
-  // `data/` est exclu de l'image Docker (cf. .dockerignore) : en production, le
-  // fichier data/prestations.json n'est pas embarqué et ces prestations doivent
-  // donc être disponibles dès le démarrage. Aucune donnée fictive : uniquement le
-  // catalogue réel du salon.
-  return [
-    {
-      id: 'p-dan-coiffure-1',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Coupe femme + brushing',
-      description: 'Coupe personnalisée et brushing soyeux.',
-      price: 10000,
-      duration: 60,
-      unit: 'Par prestation',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    },
-    {
-      id: 'p-dan-coiffure-2',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Tresses sénégalaises',
-      description: 'Tresses élégantes avec ou sans mèches.',
-      price: 25000,
-      duration: 180,
-      unit: 'Forfait',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    },
-    {
-      id: 'p-dan-coiffure-3',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Soin capillaire profond',
-      description: 'Masque nourrissant et massage du cuir chevelu.',
-      price: 8000,
-      duration: 45,
-      unit: 'Par prestation',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    },
-    {
-      id: 'p-dan-coiffure-4',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Coiffure mariage',
-      description: 'Coiffure de cérémonie et fixation longue tenue.',
-      price: 30000,
-      duration: 120,
-      unit: 'Forfait',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    },
-    {
-      id: 'p-dan-coiffure-5',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Coloration naturelle',
-      description: 'Coloration aux pigments doux, sans ammoniaque.',
-      price: 15000,
-      duration: 90,
-      unit: 'Par prestation',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    },
-    {
-      id: 'p-dan-coiffure-6',
-      vendorId: 'pro-eb10536cd12d',
-      vendorName: 'DAN Coiffure',
-      name: 'Lissage & défrisage',
-      description: 'Lissage durable avec soin protecteur inclus.',
-      price: 18000,
-      duration: 100,
-      unit: 'Par prestation',
-      category: 'beaute-coiffure',
-      available: true,
-      image: ''
-    }
-  ];
-}
-
-// Garantit la présence du catalogue de référence (ex. DAN Coiffure) même si
-// data/prestations.json a déjà été persisté : le Persistent Disk de Render
-// conserve l'ancien état — dont un éventuel tableau vide issu d'un déploiement
-// antérieur. Ne supprime jamais les prestations existantes : complément seul.
-function ensureSeedPrestations() {
-  const seed = seedPrestations();
-  let changed = false;
-  seed.forEach(function (item) {
-    const exists = prestations.some(function (p) {
-      return p && (p.id === item.id || (p.vendorId === item.vendorId && p.name === item.name));
-    });
-    if (!exists) { prestations.push(item); changed = true; }
-  });
-  if (changed) savePrestations();
-  return changed;
+  // Aucun seed : le catalogue de prestations est exclusivement alimenté par les
+  // comptes professionnels réels via leurs fiches.
+  return [];
 }
 
 function loadPrestations() {
@@ -1352,10 +1249,6 @@ function loadPrestations() {
   if (!loaded) {
     prestations = seedPrestations();
     console.log('[Prestations] seed initial :', prestations.length);
-  }
-
-  if (ensureSeedPrestations()) {
-    console.log('[Prestations] catalogue de référence réconcilié :', prestations.length);
   }
 }
 
@@ -1640,13 +1533,6 @@ const FREE_LIVE_VIDEO_LIMIT = 5;
 // - vendeur (boutique / commerce) → récompenses sur les commandes / articles
 // - prestataire (salon / service) → récompenses sur les prestations / soins
 function fideliteRewardsFor(vendorId) {
-  if (vendorId === 'pro-eb10536cd12d') {
-    return [
-      { id: 'rw-1', name: '−1 000 FCFA sur une prestation', cost: 100 },
-      { id: 'rw-2', name: 'Soin du visage offert', cost: 250 },
-      { id: 'rw-3', name: 'Brushing gratuit', cost: 150 }
-    ];
-  }
   return [
     { id: 'rw-1', name: '−1 000 FCFA de réduction', cost: 100 },
     { id: 'rw-2', name: 'Article offert', cost: 250 },
@@ -1795,33 +1681,7 @@ function seedVendorConfig() {
         tauxClic: 14.6,
         recommandations: 132
       }
-    },
-    'pro-eb10536cd12d': Object.assign(blankVendorConfig('pro-eb10536cd12d'), {
-      vendorName: 'DAN Coiffure',
-      profile: {
-        ownerName: 'DAN Coiffure',
-        email: 'coiffure@dan.exemple.com',
-        phone: '+33698765432',
-        whatsapp: '',
-        enseigne: 'DAN Coiffure',
-        category: 'salon',
-        description: 'Salon de coiffure et soins capillaires au cœur de Paris.',
-        city: 'Paris',
-        country: 'France',
-        address: '3 rue de Cambrai, 75019 Paris',
-        lat: 48.89385,
-        lng: 2.37708,
-        logo: '',
-        cover: ''
-      },
-      fidelite: Object.assign({}, blankVendorConfig('pro-eb10536cd12d').fidelite, {
-        enabled: true,
-        rewards: fideliteRewardsFor('pro-eb10536cd12d')
-      }),
-      decouverte: Object.assign({}, blankVendorConfig('pro-eb10536cd12d').decouverte, {
-        public: true
-      })
-    })
+    }
   };
 }
 
@@ -2054,7 +1914,7 @@ function vendorLogoFor(vendorId) {
 // géolocalisation, logo, horaires) ET leur statut de vérification réel : la
 // certification est une décision admin qui doit survivre au redémarrage.
 function sanitizeVendorConfig(config) {
-  const DEMO_IDS = ['pro-41cafa4bcb31', 'pro-eb10536cd12d'];
+  const DEMO_IDS = ['pro-41cafa4bcb31'];
   DEMO_IDS.forEach(function (vid) {
     const c = config[vid];
     if (!c) return;
@@ -2456,50 +2316,6 @@ function ensureSupportAccount() {
       ''
     ].join('\n'));
   }
-}
-
-// Compte « DAN Coiffure » (prestataire, pro-eb10536cd12d). Profil de production
-// réel (visible dans l'annuaire public), mais aucun compte utilisateur n'existe
-// dans users.json tant qu'aucune inscription n'a eu lieu. On le réconcilie donc au
-// démarrage — sans jamais écraser un compte existant ni régénérer un secret — afin
-// qu'il apparaisse dans l'Admin, sur la carte Local+ et qu'on puisse s'y connecter
-// (téléphone seul, ou PIN à 4 chiffres via DAN_COIFFURE_PIN).
-function ensureDanCoiffureAccount() {
-  const vendorId = 'pro-eb10536cd12d';
-  const existing = users.find(function (u) {
-    return u && (canonicalRoutingId(u.vendorId) === vendorId || canonicalRoutingId(u.id) === vendorId);
-  });
-  let changed = false;
-
-  if (!existing) {
-    users.push({
-      id: 'pro-eb10536cd12d',
-      vendorId: vendorId,
-      role: 'prestataire',
-      name: 'DAN Coiffure',
-      enseigne: 'DAN Coiffure',
-      email: 'coiffure@dan.exemple.com',
-      phone: '+33698765432',
-      category: 'salon',
-      city: 'Paris',
-      country: 'France',
-      lat: 48.89385,
-      lng: 2.37708,
-      logo: '',
-      pinHash: hashSecret(DAN_COIFFURE_PIN),
-      passwordHash: null,
-      twoFactorEnabled: false,
-      createdAt: new Date().toISOString()
-    });
-    changed = true;
-    console.log('[Auth] compte prestataire créé (DAN Coiffure).');
-  } else if (!existing.pinHash) {
-    existing.pinHash = hashSecret(DAN_COIFFURE_PIN);
-    changed = true;
-    console.log('[Auth] PIN du compte DAN Coiffure défini via DAN_COIFFURE_PIN.');
-  }
-
-  if (changed) saveUsers();
 }
 
 // Suppression ciblée d'un compte prestataire/boutique (nettoyage de doublon ou de
@@ -2922,18 +2738,6 @@ const KNOWN_VENDOR_FIXES = [
     }
   },
   {
-    matchId: 'pro-eb10536cd12d',
-    matchEmail: '',
-    patch: {
-      city: 'Paris',
-      country: 'France',
-      lat: 48.89385,
-      lng: 2.37708,
-      address: '3 rue de Cambrai, 75019 Paris',
-      description: 'Salon de coiffure et soins capillaires au cœur de Paris.'
-    }
-  },
-  {
     matchId: 'ven-7267d483b4d8',
     matchEmail: '',
     patch: {
@@ -2991,11 +2795,11 @@ function vendorConfigView(vendorId) {
   return out;
 }
 
-// Aucun compte de démonstration : DAN Boutique (vendeur) et DAN Coiffure
-// (prestataire) sont des profils de production réels et restent visibles dans
-// l'annuaire public. En revanche, le compte « Support MangooTech » est une
-// identité interne non commerçante : il doit rester joignable via l'appel in-app
-// mais NE PAS apparaître sur la carte ni dans les listes publiques.
+// Aucun compte de démonstration : DAN Boutique (vendeur) est un profil de
+// production réel et reste visible dans l'annuaire public. En revanche, le
+// compte « Support MangooTech » est une identité interne non commerçante : il
+// doit rester joignable via l'appel in-app mais NE PAS apparaître sur la carte
+// ni dans les listes publiques.
 const DEMO_VENDOR_IDS = new Set(['support-mangoo']);
 function isDemoVendor(id) {
   return !!(id && DEMO_VENDOR_IDS.has(id));
@@ -11516,7 +11320,7 @@ function handleHttp(req, res) {
   /* ------------------------------------------------------------------ *
    *  Nettoyage des données fictives (démo/test) au démarrage
    * ------------------------------------------------------------------ *
-   *  Les comptes réels (DAN Boutique, DAN Coiffure, client, admin) sont
+   *  Les comptes réels (DAN Boutique, client, admin) sont
    *  conservés. Seules les INFORMATIONS de test sont retirées : transactions
    *  sandbox, livraisons, négociations, offres du jour et coursiers fictifs,
    *  ainsi que les soldes crédités par ces données fictives.
@@ -11812,8 +11616,7 @@ loadVendorConfig();
 loadUsers();
 ensureSeedVendorUsers();
 ensureSupportAccount();
-ensureDanCoiffureAccount();
-reconcileRemoveVendor(['ven-f9d9419fcc11']);
+reconcileRemoveVendor(['pro-eb10536cd12d']);
 loadSessions();
 normalizeVendorCities();
 loadPaymentMethods();

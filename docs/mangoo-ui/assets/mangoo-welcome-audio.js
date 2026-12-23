@@ -31,8 +31,8 @@
 
   /* ---- Clés d'enregistrement ---- */
   // Les badges sont stockés par vendeur + type de badge (promo / new), de sorte
-  // que l'enregistrement de DAN Coiffure ne soit jamais lu pour DAN Boutique, et
-  // que « Promotion » et « Nouveau » restent indépendants.
+  // que les enregistrements restent isolés par vendeur, et que « Promotion » et
+  // « Nouveau » restent indépendants.
   function badgeKey(vendorId, badgeType) {
     return (vendorId || 'vendor') + '::badge::' + (badgeType || '');
   }
