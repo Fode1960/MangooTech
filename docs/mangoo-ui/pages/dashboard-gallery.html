@@ -890,22 +890,35 @@ html.dark {
     }).catch(function () { toast('Erreur lors de la suppression.'); });
   }
 
-  function toggleFeatured(id) {
+  // Met à jour le bouton étoile cliqué SANS reconstruire la grille : on modifie
+  // directement le style de l'élément (comme le partage de produit du live
+  // shopping). C'est ce qui garantit un retour visuel instantané au clic.
+  function applyFeaturedStar(btn, featured) {
+    if (!btn) return;
+    btn.title = featured ? 'Retirer des photos en avant' : 'Mettre en avant';
+    btn.style.color = featured ? '#fde047' : 'rgba(255,255,255,0.7)';
+    var svg = btn.querySelector('svg');
+    if (svg) svg.style.fill = featured ? 'currentColor' : 'none';
+  }
+
+  function toggleFeatured(id, btn) {
     var p = null;
     for (var i = 0; i < photos.length; i++) if (photos[i].id === id) p = photos[i];
     if (!p) return;
     var next = !p.featured;
     p.featured = next;
     // Mise à jour immédiate de l'interface, sans attendre la réponse serveur.
+    applyFeaturedStar(btn, next);
     renderKPIs();
-    renderGrid();
+    updateCounts();
     MG.api.save(p).then(function () {
       toast(next ? 'Photo mise en avant.' : 'Retirée des photos en avant.');
     }).catch(function () {
       // En cas d'échec, on revient à l'état précédent.
       p.featured = !next;
+      applyFeaturedStar(btn, !next);
       renderKPIs();
-      renderGrid();
+      updateCounts();
       toast('Erreur lors de la mise à jour.');
     });
   }
@@ -1121,7 +1134,7 @@ html.dark {
     var id = b.getAttribute('data-id');
     var act = b.getAttribute('data-act');
     if (act === 'del') removePhoto(id);
-    else if (act === 'feature') toggleFeatured(id);
+    else if (act === 'feature') toggleFeatured(id, b);
     else if (act === 'edit') editPhoto(id);
   });
 
