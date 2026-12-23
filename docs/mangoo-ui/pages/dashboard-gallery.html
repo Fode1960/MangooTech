@@ -894,9 +894,20 @@ html.dark {
     var p = null;
     for (var i = 0; i < photos.length; i++) if (photos[i].id === id) p = photos[i];
     if (!p) return;
-    p.featured = !p.featured;
-    MG.api.save(p).then(function () { renderKPIs(); renderGrid(); toast(p.featured ? 'Photo mise en avant.' : 'Retirée des photos en avant.'); })
-      .catch(function () { toast('Erreur lors de la mise à jour.'); });
+    var next = !p.featured;
+    p.featured = next;
+    // Mise à jour immédiate de l'interface, sans attendre la réponse serveur.
+    renderKPIs();
+    renderGrid();
+    MG.api.save(p).then(function () {
+      toast(next ? 'Photo mise en avant.' : 'Retirée des photos en avant.');
+    }).catch(function () {
+      // En cas d'échec, on revient à l'état précédent.
+      p.featured = !next;
+      renderKPIs();
+      renderGrid();
+      toast('Erreur lors de la mise à jour.');
+    });
   }
 
   function editPhoto(id) {
