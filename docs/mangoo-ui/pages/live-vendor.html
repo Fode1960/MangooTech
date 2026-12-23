@@ -289,6 +289,9 @@ html.dark {
       // On garde leur id pour créer l'offre WebRTC dès que le flux est disponible,
       // sans dépendre du délai de retry (getUserMedia mobile peut dépasser 5 s).
       let pendingViewers = {};
+      // Candidats ICE reçus du spectateur avant que l'answer soit posée en
+      // description distante : mis en attente par viewerId (course WebRTC).
+      let pendingIceMap = {};
       const RTC_CONFIG = { iceServers: [
         { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
         { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
@@ -400,10 +403,14 @@ html.dark {
           case 'live-order': setOrders(msg.orders != null ? msg.orders : (liveOrders + 1)); appendOrderEvent(msg.fromName, msg.product); if (msg.liveOrder) addLiveOrder(msg.liveOrder); break;
           case 'live-viewer-joined': if (msg.viewerId) createViewerOffer(msg.viewerId); break;
           case 'live-video-answer':
-            if (msg.viewerId && pcMap[msg.viewerId] && msg.sdp) pcMap[msg.viewerId].setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(function () {});
+            if (msg.viewerId && pcMap[msg.viewerId] && msg.sdp) {
+              pcMap[msg.viewerId].setRemoteDescription(new RTCSessionDescription(msg.sdp))
+                .then(function () { flushViewerIce(msg.viewerId); })
+                .catch(function () {});
+            }
             break;
           case 'live-video-ice':
-            if (msg.viewerId && pcMap[msg.viewerId] && msg.candidate) { try { pcMap[msg.viewerId].addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {} }
+            addViewerIce(msg.viewerId, msg.candidate);
             break;
           case 'live-video-viewer-left': if (msg.viewerId) closeViewerPeer(msg.viewerId); break;
           case 'call-ring': handleCallRing(msg); break;
@@ -805,12 +812,13 @@ html.dark {
         var pc;
         try { pc = new RTCPeerConnection(RTC_CONFIG); } catch (e) { pc = new RTCPeerConnection(); }
         pcMap[viewerId] = pc;
+        pendingIceMap[viewerId] = [];
 
         pc.onicecandidate = function (e) { if (e.candidate) send({ type: 'live-video-ice', viewerId: viewerId, candidate: e.candidate }); };
         pc.onconnectionstatechange = function () {
           if (pc.connectionState === 'failed' || pc.connectionState === 'closed' || pc.connectionState === 'disconnected') {
             try { pc.close(); } catch (e) {}
-            if (pcMap[viewerId] === pc) delete pcMap[viewerId];
+            if (pcMap[viewerId] === pc) { delete pcMap[viewerId]; delete pendingIceMap[viewerId]; }
           }
         };
         pc.onnegotiationneeded = function () {
@@ -822,8 +830,28 @@ html.dark {
         localStream.getTracks().forEach(function (track) { pc.addTrack(track, localStream); });
         if (screenTrack) pc.addTrack(screenTrack, screenStream);
       }
-      function closeViewerPeer(viewerId) { var pc = pcMap[viewerId]; if (pc) { try { pc.close(); } catch (e) {} delete pcMap[viewerId]; } }
-      function closeAllPeers() { Object.keys(pcMap).forEach(function (id) { try { pcMap[id].close(); } catch (e) {} }); pcMap = {}; pendingViewers = {}; }
+      function closeViewerPeer(viewerId) { var pc = pcMap[viewerId]; if (pc) { try { pc.close(); } catch (e) {} delete pcMap[viewerId]; } delete pendingIceMap[viewerId]; }
+      function closeAllPeers() { Object.keys(pcMap).forEach(function (id) { try { pcMap[id].close(); } catch (e) {} }); pcMap = {}; pendingViewers = {}; pendingIceMap = {}; }
+      function addViewerIce(viewerId, candidate) {
+        if (!viewerId || !candidate) return;
+        var pc = pcMap[viewerId];
+        if (!pc) return;
+        if (!pc.remoteDescription || !pc.remoteDescription.type) {
+          if (!pendingIceMap[viewerId]) pendingIceMap[viewerId] = [];
+          pendingIceMap[viewerId].push(candidate);
+          return;
+        }
+        try { pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (e) {}
+      }
+      function flushViewerIce(viewerId) {
+        var pc = pcMap[viewerId];
+        var queue = pendingIceMap[viewerId] || [];
+        while (queue.length && pc) {
+          var c = queue.shift();
+          try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+        }
+        if (pc) pendingIceMap[viewerId] = [];
+      }
 
       /* -------- Appel privé (client <-> vendeur) -------- */
       function showCallOverlay(state) {

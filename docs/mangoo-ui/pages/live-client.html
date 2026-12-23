@@ -503,6 +503,23 @@ html.dark {
     })();
     let screenStream = null;
     let cameraStream = null;
+    // Candidats ICE reçus avant que la description distante ne soit posée :
+    // on les met en attente pour ne pas les perdre (course WebRTC classique).
+    let pendingIce = [];
+    function addRemoteIce(candidate) {
+      if (!pc || !candidate) return;
+      if (!pc.remoteDescription || !pc.remoteDescription.type) {
+        pendingIce.push(candidate);
+        return;
+      }
+      try { pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (e) {}
+    }
+    function flushPendingIce() {
+      while (pendingIce.length && pc) {
+        var c = pendingIce.shift();
+        try { pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+      }
+    }
 
     // Raccourci d'achat : quantité et mode de livraison pré-remplis (commande en un clic)
     let orderQuantity = 1;
@@ -673,9 +690,7 @@ html.dark {
           handleVideoOffer(msg.sdp);
           break;
         case 'live-video-ice':
-          if (pc && msg.candidate) {
-            try { pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
-          }
+          addRemoteIce(msg.candidate);
           break;
         case 'live-video-unavailable':
           showVideoFallback();
@@ -880,6 +895,7 @@ html.dark {
       if (!pc || pc.signalingState === 'closed') {
         try { pc = new RTCPeerConnection(RTC_CONFIG); }
         catch (e) { pc = new RTCPeerConnection(); }
+        pendingIce = [];
 
         pc.onicecandidate = function (e) {
           if (e.candidate) send({ type: 'live-video-ice', candidate: e.candidate });
@@ -918,7 +934,7 @@ html.dark {
       }
 
       pc.setRemoteDescription(new RTCSessionDescription(sdp))
-        .then(function () { return pc.createAnswer(); })
+        .then(function () { flushPendingIce(); return pc.createAnswer(); })
         .then(function (answer) { return pc.setLocalDescription(answer); })
         .then(function () { send({ type: 'live-video-answer', sdp: pc.localDescription }); })
         .catch(function () { showVideoFallback(); });
@@ -928,13 +944,18 @@ html.dark {
       var main = $('remote-video');
       var pip = $('remote-pip');
       var fb = $('video-fallback');
+      function playVideo(v) {
+        if (!v) return;
+        var p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      }
       if (screenStream) {
-        if (main) { main.srcObject = screenStream; main.classList.remove('hidden'); }
-        if (pip && cameraStream) { pip.srcObject = cameraStream; pip.classList.remove('hidden'); }
+        if (main) { main.srcObject = screenStream; main.classList.remove('hidden'); playVideo(main); }
+        if (pip && cameraStream) { pip.srcObject = cameraStream; pip.classList.remove('hidden'); playVideo(pip); }
         else if (pip) { pip.srcObject = null; pip.classList.add('hidden'); }
         if (fb) fb.classList.add('hidden');
       } else if (cameraStream) {
-        if (main) { main.srcObject = cameraStream; main.classList.remove('hidden'); }
+        if (main) { main.srcObject = cameraStream; main.classList.remove('hidden'); playVideo(main); }
         if (pip) { pip.srcObject = null; pip.classList.add('hidden'); }
         if (fb) fb.classList.add('hidden');
       } else {
@@ -1217,7 +1238,7 @@ html.dark {
       // Identité du client (session / compte) pour pré-remplir la commande.
       function clientInfo() {
         var name = (MY_NAME && MY_NAME !== 'Invité') ? MY_NAME : 'Client';
-        var phone = '', email = '', city = '';
+        var phone = '', email = '', city = '', id = '';
         try {
           if (window.MangooClient && window.MangooClient.getUser) {
             var u = window.MangooClient.getUser();
@@ -1226,10 +1247,11 @@ html.dark {
               phone = u.phone || '';
               email = u.email || '';
               city = u.city || u.clientCity || '';
+              id = u.id || u.userId || '';
             }
           }
         } catch (e) {}
-        return { name: name, phone: phone, email: email, city: city };
+        return { name: name, phone: phone, email: email, city: city, id: id };
       }
 
       // Adresse de livraison connue (pré-remplie depuis le profil client).
@@ -1247,16 +1269,20 @@ html.dark {
       }
 
       // Enregistre une commande locale (mode démo / OTP) dans l'historique client.
-      function recordLocalOrder(totalAmount, ci, address) {
+      // `res` est le détail renvoyé par le serveur (/api/boutique/order) : on
+      // réutilise son orderId/orderNo pour rester cohérent avec la commande
+      // persistée, plutôt que de générer un numéro local aléatoire.
+      function recordLocalOrder(totalAmount, ci, address, res) {
         try {
           if (!window.MangooClient || !window.MangooClient.addOrder) return;
-          var orderNo = 'CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+          var serverId = res && (res.orderId || res.orderNo);
+          var orderNo = serverId || ('CMD-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000));
           var priceNum = Math.max(0, Math.round(Number(currentPinned.priceNum) || 0));
           window.MangooClient.addOrder({
             id: orderNo,
             provider: VENDOR_NAME,
             service: currentPinned.name,
-            amount: totalAmount,
+            amount: (res && typeof res.total === 'number') ? res.total : totalAmount,
             date: '',
             status: 'en-cours',
             payment: 'Mobile money',
@@ -1311,6 +1337,8 @@ html.dark {
             vendorId: vendorId,
             vendorName: VENDOR_NAME,
             source: 'live',
+            clientId: ci.id || deviceId(),
+            userId: ci.id || '',
             items: [{ productId: currentPinned.productId || '', name: currentPinned.name, price: priceNum, qty: orderQuantity }],
             fulfillment: orderDelivery === 'Livraison' ? 'livraison' : 'retrait',
             deliveryFee: deliveryFee,
@@ -1323,8 +1351,9 @@ html.dark {
           },
           onCancel: function () {}
         }).then(function (res) {
-          // Mode démonstration / OTP : pas de redirection, on enregistre localement.
-          recordLocalOrder(totalAmount, ci, address);
+          // Mode démonstration / OTP : pas de redirection, on enregistre la
+          // commande confirmée par le serveur dans l'historique local.
+          recordLocalOrder(totalAmount, ci, address, res);
           renderMyOrders();
           flashOrdered();
           toast('Commande confirmée. Le vendeur vous contactera pour la ' + (orderDelivery === 'Livraison' ? 'livraison' : 'récupération') + '.');
