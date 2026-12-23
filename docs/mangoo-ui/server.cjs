@@ -1236,7 +1236,91 @@ const PRESTATIONS_FILE = dataPath('prestations.json');
 let prestations = [];
 
 function seedPrestations() {
-  return [];
+  // Prestations réelles de DAN Coiffure (pro-eb10536cd12d). Elles vivent ici car
+  // `data/` est exclu de l'image Docker (cf. .dockerignore) : en production, le
+  // fichier data/prestations.json n'est pas embarqué et ces prestations doivent
+  // donc être disponibles dès le démarrage. Aucune donnée fictive : uniquement le
+  // catalogue réel du salon.
+  return [
+    {
+      id: 'p-dan-coiffure-1',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Coupe femme + brushing',
+      description: 'Coupe personnalisée et brushing soyeux.',
+      price: 10000,
+      duration: 60,
+      unit: 'Par prestation',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    },
+    {
+      id: 'p-dan-coiffure-2',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Tresses sénégalaises',
+      description: 'Tresses élégantes avec ou sans mèches.',
+      price: 25000,
+      duration: 180,
+      unit: 'Forfait',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    },
+    {
+      id: 'p-dan-coiffure-3',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Soin capillaire profond',
+      description: 'Masque nourrissant et massage du cuir chevelu.',
+      price: 8000,
+      duration: 45,
+      unit: 'Par prestation',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    },
+    {
+      id: 'p-dan-coiffure-4',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Coiffure mariage',
+      description: 'Coiffure de cérémonie et fixation longue tenue.',
+      price: 30000,
+      duration: 120,
+      unit: 'Forfait',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    },
+    {
+      id: 'p-dan-coiffure-5',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Coloration naturelle',
+      description: 'Coloration aux pigments doux, sans ammoniaque.',
+      price: 15000,
+      duration: 90,
+      unit: 'Par prestation',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    },
+    {
+      id: 'p-dan-coiffure-6',
+      vendorId: 'pro-eb10536cd12d',
+      vendorName: 'DAN Coiffure',
+      name: 'Lissage & défrisage',
+      description: 'Lissage durable avec soin protecteur inclus.',
+      price: 18000,
+      duration: 100,
+      unit: 'Par prestation',
+      category: 'beaute-coiffure',
+      available: true,
+      image: ''
+    }
+  ];
 }
 
 function loadPrestations() {
