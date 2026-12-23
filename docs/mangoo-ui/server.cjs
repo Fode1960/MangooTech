@@ -7758,7 +7758,7 @@ function handleHttp(req, res) {
       if (mode === 'auto') {
         // Connexion « l'un ou l'autre » : un seul champ suffit.
         // - 4 chiffres → PIN, on retrouve le compte correspondant ;
-        // - sinon → téléphone/email, le PIN est désormais obligatoire.
+        // - sinon → numéro de téléphone/email, on connecte directement.
         if (/^\d{4}$/.test(identifier)) {
           for (const u of users) {
             if (u.pinHash && verifySecret(identifier, u.pinHash)) { user = u; ok = true; break; }
@@ -7769,15 +7769,15 @@ function handleHttp(req, res) {
           user = findUserByIdentifier(identifier);
           if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte introuvable.' })); return; }
           // Sécurité : les comptes privilégiés (admin, support) ne se connectent
-          // JAMAIS sans secret. Les comptes utilisateurs doivent fournir leur PIN.
+          // JAMAIS sans secret. Le mode « auto » (téléphone/email seul) reste
+          // réservé aux comptes utilisateurs ; admin/support doivent passer par
+          // le mot de passe (mode password) ou le PIN (mode pin).
           if (user.role === 'admin' || isSupportAccount(user)) {
             res.writeHead(401, JSON_HEADERS);
             res.end(JSON.stringify({ ok: false, error: 'Compte protégé : connexion par mot de passe ou PIN requise.' }));
             return;
           }
-          ok = user.pinHash && verifySecret(secret, user.pinHash);
-          if (!ok) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'PIN requis ou incorrect.' })); return; }
-          if (!user.pin) { user.pin = secret; saveUsers(); }
+          ok = true;
         }
       } else if (mode === 'pin') {
         user = findUserByIdentifier(identifier);
@@ -8532,6 +8532,45 @@ function handleHttp(req, res) {
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true, prestataire: serializePrestataire(targetUser) }));
       });
+      return;
+    }
+
+    res.writeHead(405, JSON_HEADERS);
+    res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' }));
+    return;
+  }
+
+  /* -------- Administration : clients (rôle « client ») -------- */
+  if (urlPath === '/api/admin/clients') {
+    const adminToken = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || queryParam(req, 'token');
+    const adminUser = userByToken(adminToken);
+    if (!adminUser || adminUser.role !== 'admin') {
+      res.writeHead(401, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Accès réservé aux administrateurs.' }));
+      return;
+    }
+
+    const clientUsers = users.filter(function (u) { return u.role === 'client'; });
+
+    function serializeClient(u) {
+      return {
+        id: u.id,
+        userId: u.id,
+        name: u.name || u.enseigne || '',
+        email: u.email || '',
+        phone: u.phone || '',
+        pin: u.pin || '',
+        city: u.city || '—',
+        createdAt: u.createdAt || ''
+      };
+    }
+
+    if (req.method === 'GET') {
+      const list = clientUsers.map(serializeClient).sort(function (a, b) {
+        return String(b.createdAt).localeCompare(String(a.createdAt));
+      });
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, clients: list, total: list.length }));
       return;
     }
 

@@ -502,16 +502,11 @@ html.dark {
           <form class="auth-form active" id="form-connexion" onsubmit="return false;">
             <div id="login-step-creds">
               <div class="auth-input-group auth-input-icon-wrap">
-                <label class="auth-label" for="login-identifier">Téléphone ou email</label>
+                <label class="auth-label" for="login-identifier">Téléphone, email ou PIN</label>
                 <i data-lucide="smartphone" class="auth-icon-left" style="width:18px;height:18px;"></i>
-                <input type="text" id="login-identifier" class="auth-input auth-input-icon" placeholder="Numéro de téléphone  ou  adresse email" required autocomplete="username" inputmode="text">
+                <input type="text" id="login-identifier" class="auth-input auth-input-icon" placeholder="Téléphone, email  ou  votre PIN à 4 chiffres" required autocomplete="username" inputmode="text">
               </div>
-              <div class="auth-input-group auth-input-icon-wrap">
-                <label class="auth-label" for="login-pin">PIN à 4 chiffres</label>
-                <i data-lucide="lock" class="auth-icon-left" style="width:18px;height:18px;"></i>
-                <input type="password" id="login-pin" class="auth-input auth-input-icon" placeholder="••••" required autocomplete="current-password" inputmode="numeric" maxlength="4" pattern="\d{4}" style="letter-spacing:0.3em;font-weight:700;">
-              </div>
-              <p class="caption" style="color:rgb(var(--mgt-muted-foreground));margin:-8px 0 16px;">Entrez votre téléphone ou email, puis votre PIN à 4 chiffres.</p>
+              <p class="caption" style="color:rgb(var(--mgt-muted-foreground));margin:-8px 0 16px;">Un seul champ suffit : entrez votre téléphone, votre email, ou simplement votre PIN à 4 chiffres.</p>
               <a href="forgot-password.html" class="auth-forgot">Mot de passe oublié ?</a>
               <button type="submit" class="auth-btn auth-btn-primary" style="margin-bottom:8px;" id="login-submit-btn">
                 <i data-lucide="log-in" style="width:18px;height:18px;"></i>
@@ -1060,12 +1055,10 @@ html.dark {
       document.getElementById('form-connexion').addEventListener('submit', function () {
         hideMessage('login');
         var identifier = document.getElementById('login-identifier').value.trim();
-        var pin = document.getElementById('login-pin').value.trim();
-        if (!identifier) { showMessage('login', 'Renseignez votre téléphone ou votre email.', true); return; }
-        if (!/^\d{4}$/.test(pin)) { showMessage('login', 'Entrez votre PIN à 4 chiffres.', true); return; }
+        if (!identifier) { showMessage('login', 'Renseignez votre téléphone, votre email ou votre PIN à 4 chiffres.', true); return; }
 
         setBusy('login', true);
-        api('/api/auth/login', { mode: 'pin', identifier: identifier, secret: pin }).then(function (res) {
+        api('/api/auth/login', { mode: 'auto', identifier: identifier }).then(function (res) {
           setBusy('login', false);
           if (res.ok && res.data.ok) {
             if (res.data.twoFactor) {
