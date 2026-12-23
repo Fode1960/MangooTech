@@ -468,6 +468,10 @@ html.dark {
       <button class="tab-btn px-5 py-3 text-sm font-medium transition-colors" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);" data-tab="infos">
         <i data-lucide="info" class="h-4 w-4 inline mr-1.5"></i>Infos
       </button>
+      <button class="tab-btn px-5 py-3 text-sm font-medium transition-colors" style="color: rgb(var(--mgt-muted-foreground)); font-family: var(--mgt-font-sans);" data-tab="galerie">
+        <i data-lucide="images" class="h-4 w-4 inline mr-1.5"></i>Galerie
+        <span id="gallery-count" class="ml-1.5 inline-flex items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold" style="background-color: rgb(var(--mgt-primary-50)); color: rgb(var(--mgt-primary-600)); border-radius: var(--mgt-radius-full);">0</span>
+      </button>
     </div>
   </section>
 
@@ -556,6 +560,12 @@ html.dark {
         <p id="vendor-description" class="body leading-relaxed" style="color: rgb(var(--mgt-card-foreground));">Salon de coiffure et de beauté au cœur de Paris. Coupes, tresses, coiffures et soins capillaires pour femmes, hommes et enfants.</p>
       </div>
     </div>
+  </section>
+
+  <!-- ===== 6. SECTION GALERIE (id=galerie-section) ===== -->
+  <section id="galerie-section" class="mx-auto max-w-[1200px] px-6 pb-10 hidden" data-tab-content="galerie">
+    <div id="gallery-grid" class="grid grid-cols-2 gap-4 md:gap-6"></div>
+    <div id="gallery-empty" class="hidden py-16 text-center" style="color: rgb(var(--mgt-muted-foreground));">Aucune photo pour le moment.</div>
   </section>
 
   <!-- ===== 7. CARTE ZONE COUVERTURE ===== -->
@@ -1135,6 +1145,117 @@ html.dark {
       .then(renderServices)
       .catch(function () { renderServices([]); });
   }
+
+  // ---- Galerie publique (vues / j'aime) ----
+  var galGrid = document.getElementById('gallery-grid');
+  var galEmpty = document.getElementById('gallery-empty');
+  var galCount = document.getElementById('gallery-count');
+  var LIKED_KEY = 'mgt_liked_photos_v1';
+  function readLiked() { try { return JSON.parse(localStorage.getItem(LIKED_KEY)) || []; } catch (e) { return []; } }
+  function isLiked(id) { return readLiked().indexOf(id) !== -1; }
+  function setLiked(id, on) {
+    var list = readLiked().filter(function (x) { return x !== id; });
+    if (on) list.push(id);
+    try { localStorage.setItem(LIKED_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function formatCount(n) {
+    n = Number(n) || 0;
+    if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',') + 'k';
+    return String(n);
+  }
+  function renderGallery(photos) {
+    if (!galGrid) return;
+    photos = Array.isArray(photos) ? photos.slice() : [];
+    // Photos « en avant » épinglées en tête de la galerie publique.
+    photos.sort(function (a, b) {
+      var af = !!(a && a.featured);
+      var bf = !!(b && b.featured);
+      if (af !== bf) return af ? -1 : 1;
+      return 0;
+    });
+    galGrid.innerHTML = '';
+    if (galCount) galCount.textContent = String(photos.length);
+    photos.forEach(function (p) {
+      if (!p) return;
+      var label = p.name || p.category || 'Photo';
+      var media = (p.image && String(p.image).trim())
+        ? '<img src="' + esc(p.image) + '" alt="' + esc(label) + '" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">'
+        : '<div class="flex items-center justify-center h-full w-full" style="background-color: rgb(var(--mgt-muted));"><i data-lucide="image" class="h-10 w-10" style="color: rgb(var(--mgt-muted-foreground));"></i></div>';
+      var badge = p.featured
+        ? '<span class="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" style="background: rgba(232,97,12,.92); color: #fff; border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);"><i data-lucide="star" class="h-3.5 w-3.5" style="fill: currentColor;"></i>En avant</span>'
+        : '';
+      var liked = isLiked(p.id);
+      var likeBtn = '<button type="button" class="gal-like" data-id="' + esc(p.id) + '" title="J\'aime" style="position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .15s ease;font-family:var(--mgt-font-sans);' +
+        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgba(15,23,42,.55);color:#fff;backdrop-filter:blur(4px);') + '">' +
+        '<i data-lucide="heart" class="gal-like-icon" style="width:15px;height:15px;' + (liked ? 'fill:currentColor;' : '') + '"></i>' +
+        '<span class="gal-like-count">' + formatCount(p.likes) + '</span>' +
+        '</button>';
+      galGrid.innerHTML += '<div class="group relative overflow-hidden rounded-lg cursor-pointer transition-all hover:translate-y-[-1px] hover:shadow-md" data-id="' + esc(p.id) + '" style="border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-muted)); box-shadow: var(--mgt-shadow-sm);">' +
+        '<div class="relative h-56 md:h-72 rounded-lg overflow-hidden" style="border-radius: var(--mgt-radius-md);">' + media + badge + '</div>' +
+        likeBtn +
+        '<div class="absolute bottom-0 left-0 right-0 p-4 rounded-b-md" style="background: linear-gradient(transparent, rgba(15,23,42,.6)); border-radius: 0 0 var(--mgt-radius-md) var(--mgt-radius-md);">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="caption font-medium truncate" style="color: white; font-family: var(--mgt-font-sans);">' + esc(label) + '</span>' +
+            '<span class="inline-flex items-center gap-1 caption" style="color: white; font-family: var(--mgt-font-sans);"><i data-lucide="eye" style="width:15px;height:15px;"></i><span class="gal-view-count">' + formatCount(p.views) + '</span></span>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    });
+    if (galEmpty) galEmpty.style.display = photos.length ? 'none' : '';
+    if (window.lucide) window.lucide.createIcons();
+    bindGalleryEngagement(galGrid);
+  }
+  function bindGalleryEngagement(grid) {
+    if (!grid) return;
+    function paint(id, d) {
+      var card = grid.querySelector('[data-id="' + id + '"]');
+      if (!card) return;
+      var likeCount = card.querySelector('.gal-like-count');
+      var viewCount = card.querySelector('.gal-view-count');
+      var icon = card.querySelector('.gal-like-icon');
+      var btn = card.querySelector('.gal-like');
+      if (likeCount) likeCount.textContent = formatCount(d.likes);
+      if (viewCount) viewCount.textContent = formatCount(d.views);
+      var liked = isLiked(id);
+      if (btn) btn.style.cssText = 'position:absolute;top:12px;right:12px;display:inline-flex;align-items:center;gap:6px;border-radius:9999px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;border:none;font-family:var(--mgt-font-sans);' +
+        (liked ? 'background:rgb(var(--mgt-accent));color:#fff;' : 'background:rgba(15,23,42,.55);color:#fff;backdrop-filter:blur(4px);');
+      if (icon) icon.style.fill = liked ? 'currentColor' : 'none';
+    }
+    grid.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('.gal-like') : null;
+      if (!btn) return;
+      var id = btn.getAttribute('data-id');
+      var liked = isLiked(id);
+      fetch('/galerie/engage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, action: liked ? 'unlike' : 'like' }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (d && d.ok) { setLiked(id, !liked); paint(id, d); } })
+        .catch(function () {});
+    });
+    // Compte une vue par photo visible (une seule fois par chargement de page).
+    if ('IntersectionObserver' in window) {
+      var viewed = {};
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          var el = en.target;
+          var id = el.getAttribute('data-id');
+          if (!id || viewed[id]) return;
+          viewed[id] = true;
+          io.unobserve(el);
+          fetch('/galerie/engage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id, action: 'view' }) })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (d && d.ok) paint(id, d); })
+            .catch(function () {});
+        });
+      }, { threshold: 0.35 });
+      var cards = grid.querySelectorAll('[data-id]');
+      for (var i = 0; i < cards.length; i++) io.observe(cards[i]);
+    }
+  }
+  fetch('/galerie?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { renderGallery((d && d.galerie) || []); })
+    .catch(function () { renderGallery([]); });
 
   function setText(el, value) {
     if (el && value != null && value !== '') el.textContent = value;
