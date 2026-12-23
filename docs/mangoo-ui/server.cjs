@@ -2069,7 +2069,7 @@ function seedUsers() {
       id: 'adm-mangoo', vendorId: null, role: 'admin',
       name: 'Administrateur Mangoo', enseigne: 'MangooTech',
       email: ADMIN_SEED_EMAIL, phone: '+2250000000000',
-      pinHash: hashSecret(pin), passwordHash: hashSecret(password),
+      pinHash: hashSecret(pin), pin: pin, passwordHash: hashSecret(password),
       logo: '', category: 'plateforme', city: 'Abidjan', createdAt: now
     }
   ];
@@ -2204,7 +2204,8 @@ function saveUsers() {
 // /api/carte ne lit QUE `users` : sans compte vendeur, l'annuaire renvoie vide,
 // la carte Local+ est déserte ET la messagerie client (chat.html) n'a aucun contact
 // (ACTIVE reste null → envoi, réception et appels bloqués). On réconcilie donc ici
-// ce compte au démarrage, sans jamais écraser un compte existant ni seed de secret.
+// ce compte au démarrage, sans jamais écraser un compte existant. Un PIN de
+// démonstration fixe (1234) est attribué uniquement si le compte n'existe pas.
 function ensureSeedVendorUsers() {
   const seeds = [
     {
@@ -2230,8 +2231,10 @@ function ensureSeedVendorUsers() {
       if (u && (canonicalRoutingId(u.id) === seed.id || canonicalRoutingId(u.vendorId) === seed.vendorId)) { target = u; break; }
     }
     if (!target) {
+      // PIN de démonstration fixe (visible dans l'admin) pour ce compte vendeur.
       users.push(Object.assign({}, seed, {
-        pinHash: null,
+        pinHash: hashSecret('1234'),
+        pin: '1234',
         passwordHash: null,
         twoFactorEnabled: false,
         createdAt: new Date().toISOString()
@@ -2287,6 +2290,7 @@ function ensureSupportAccount() {
       lng: 2.3522,
       logo: '',
       pinHash: hashSecret(pin),
+      pin: pin,
       passwordHash: null,
       createdAt: new Date().toISOString()
     });
@@ -2294,11 +2298,13 @@ function ensureSupportAccount() {
     console.log('[Auth] compte support créé (Support MangooTech).');
   } else if (SUPPORT_PIN && (!existing.pinHash || !verifySecret(SUPPORT_PIN, existing.pinHash))) {
     existing.pinHash = hashSecret(SUPPORT_PIN);
+    existing.pin = SUPPORT_PIN;
     changed = true;
     console.log('[Auth] PIN du compte support défini/mis à jour via SUPPORT_PIN.');
   } else if (!existing.pinHash) {
     generatedPin = String(Math.floor(1000 + Math.random() * 9000));
     existing.pinHash = hashSecret(generatedPin);
+    existing.pin = generatedPin;
     changed = true;
   }
 
@@ -7639,6 +7645,7 @@ function handleHttp(req, res) {
       if (!phone) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Le numéro de téléphone est requis.' })); return; }
       if (pin && !/^\d{4}$/.test(pin)) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Le PIN doit contenir exactement 4 chiffres.' })); return; }
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Adresse email invalide.' })); return; }
+      if (role !== 'admin' && !pin) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Le PIN à 4 chiffres est obligatoire.' })); return; }
       if (!pin && !password) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Choisissez un PIN à 4 chiffres ou un mot de passe.' })); return; }
       if (password && password.length < 6) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Le mot de passe doit contenir au moins 6 caractères.' })); return; }
 
@@ -7671,6 +7678,7 @@ function handleHttp(req, res) {
         role, name, enseigne,
         email: email || null, phone,
         pinHash: pin ? hashSecret(pin) : null,
+        pin: pin || null,
         passwordHash: password ? hashSecret(password) : null,
         logo, category, city,
         country: geo ? geo.country : null,
@@ -7750,31 +7758,33 @@ function handleHttp(req, res) {
       if (mode === 'auto') {
         // Connexion « l'un ou l'autre » : un seul champ suffit.
         // - 4 chiffres → PIN, on retrouve le compte correspondant ;
-        // - sinon → numéro de téléphone, on connecte directement.
+        // - sinon → téléphone/email, le PIN est désormais obligatoire.
         if (/^\d{4}$/.test(identifier)) {
           for (const u of users) {
             if (u.pinHash && verifySecret(identifier, u.pinHash)) { user = u; ok = true; break; }
           }
           if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'PIN incorrect.' })); return; }
+          if (!user.pin) { user.pin = identifier; saveUsers(); }
         } else {
           user = findUserByIdentifier(identifier);
           if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte introuvable.' })); return; }
           // Sécurité : les comptes privilégiés (admin, support) ne se connectent
-          // JAMAIS sans secret. Le mode « auto » (téléphone seul) reste réservé
-          // aux comptes utilisateurs ; admin/support doivent passer par le mot de
-          // passe (mode password) ou le PIN (mode pin).
+          // JAMAIS sans secret. Les comptes utilisateurs doivent fournir leur PIN.
           if (user.role === 'admin' || isSupportAccount(user)) {
             res.writeHead(401, JSON_HEADERS);
             res.end(JSON.stringify({ ok: false, error: 'Compte protégé : connexion par mot de passe ou PIN requise.' }));
             return;
           }
-          ok = true;
+          ok = user.pinHash && verifySecret(secret, user.pinHash);
+          if (!ok) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'PIN requis ou incorrect.' })); return; }
+          if (!user.pin) { user.pin = secret; saveUsers(); }
         }
       } else if (mode === 'pin') {
         user = findUserByIdentifier(identifier);
         if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte introuvable.' })); return; }
         ok = user.pinHash && verifySecret(secret, user.pinHash);
         if (!ok) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'PIN incorrect.' })); return; }
+        if (!user.pin) { user.pin = secret; saveUsers(); }
       } else { // password
         user = findUserByIdentifier(identifier);
         if (!user) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte introuvable.' })); return; }
@@ -8286,6 +8296,7 @@ function handleHttp(req, res) {
         city: p.city || u.city || '—',
         phone: p.phone || u.phone || '',
         email: p.email || u.email || '',
+        pin: u.pin || '',
         address: p.address || '',
         logo: u.logo || p.logo || '',
         status: status,
@@ -8422,6 +8433,7 @@ function handleHttp(req, res) {
         city: (knownFix && knownFix.city) || p.city || u.city || '—',
         phone: (knownFix && knownFix.phone) || p.phone || u.phone || '',
         email: p.email || u.email || '',
+        pin: u.pin || '',
         address: (knownFix && knownFix.address) || p.address || '',
         logo: u.logo || p.logo || '',
         status: status,

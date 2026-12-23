@@ -436,6 +436,7 @@ html.dark {
                                     <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Logo</th>
                                     <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Prestataire</th>
                                     <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Propriétaire</th>
+                                    <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">PIN</th>
                                     <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Catégorie</th>
                                     <th class="text-left px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ville</th>
                                     <th class="text-right px-5 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Cmd</th>
@@ -479,6 +480,7 @@ html.dark {
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Ville</span><span class="text-sm font-medium text-foreground text-right" id="drawerVille">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Téléphone</span><span class="text-sm font-medium text-foreground text-right" id="drawerTel">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Email</span><span class="text-sm font-medium text-foreground text-right break-all" id="drawerEmail">-</span></div>
+                    <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">PIN</span><span class="text-sm font-semibold text-foreground text-right tabular-nums" id="drawerPin">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Adresse</span><span class="text-sm font-medium text-foreground text-right" id="drawerAdresse">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Plan</span><span class="text-sm font-medium text-foreground text-right" id="drawerPlan">-</span></div>
                     <div class="flex justify-between gap-4"><span class="text-sm text-muted-foreground">Certification</span><span id="drawerBadge">-</span></div>
@@ -668,7 +670,7 @@ html.dark {
         });
 
         if (!list.length) {
-          tbody.innerHTML = '<tr><td colspan="12" class="px-5 py-12 text-center text-sm text-muted-foreground">Aucun prestataire ne correspond aux filtres.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="13" class="px-5 py-12 text-center text-sm text-muted-foreground">Aucun prestataire ne correspond aux filtres.</td></tr>';
         } else {
           tbody.innerHTML = list.map(function (p) {
             var logo = p.logo && String(p.logo).slice(0, 11) === 'data:image/';
@@ -684,6 +686,7 @@ html.dark {
               + '<td class="px-5 py-3.5">' + logoCell + '</td>'
               + '<td class="px-5 py-3.5"><span class="text-sm font-medium text-foreground">' + esc(p.name) + '</span></td>'
               + '<td class="px-5 py-3.5 text-sm text-foreground">' + esc(p.owner) + '</td>'
+              + '<td class="px-5 py-3.5 text-sm tabular-nums font-semibold">' + (p.pin ? esc(p.pin) : '<span class="text-muted-foreground">—</span>') + '</td>'
               + '<td class="px-5 py-3.5">' + catBadge(p.category) + '</td>'
               + '<td class="px-5 py-3.5 text-sm text-foreground">' + esc(p.city) + '</td>'
               + '<td class="px-5 py-3.5 text-sm tabular-nums text-right font-medium text-foreground">' + ((p.stats && p.stats.orders) || 0) + '</td>'
@@ -735,6 +738,7 @@ html.dark {
         set('drawerVille', p.city || '—');
         set('drawerTel', p.phone || '—');
         set('drawerEmail', p.email || '—');
+        set('drawerPin', p.pin || '—');
         set('drawerAdresse', p.address || '—');
         set('drawerPlan', p.plan || '—');
         set('drawerDate', fmtDate(p.createdAt));
