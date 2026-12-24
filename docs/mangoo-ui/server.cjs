@@ -1686,9 +1686,9 @@ function seedVendorConfig() {
       },
       horsLigne: {
         enabled: true,
-        lastSyncAt: '2026-08-18T08:40:00.000Z',
-        carte: '2,4 Mo',
-        ficheFavoris: '840 Ko',
+        lastSyncAt: null,
+        carte: '0 Ko',
+        ficheFavoris: '0 Ko',
         online: true,
         lastSeenAt: new Date().toISOString(),
         reason: ''
