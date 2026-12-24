@@ -603,6 +603,17 @@ html.dark {
     });
   }
 
+  // Un code promo est « expiré » lorsque `createdAt + durationDays` est dépassé,
+  // même si son statut est resté `active` (le serveur le marque aussi expiré à
+  // la prochaine utilisation, mais on l'exclut d'emblée des KPI/codes actifs).
+  function isExpired(c){
+    var days = Number(c && c.durationDays) || 0;
+    if (days <= 0) return false;
+    var createdMs = (c && c.createdAt) ? new Date(c.createdAt).getTime() : 0;
+    if (!createdMs) return false;
+    return (createdMs + days * 86400000) <= Date.now();
+  }
+
   function toast(message){
     var old = document.getElementById('mgt-toast');
     if (old) old.parentNode.removeChild(old);
@@ -721,7 +732,7 @@ html.dark {
     var banner = document.getElementById('promo-activation-banner');
     if (!banner) return;
     var enabled = !!p.enabled;
-    var codesCount = (p.codes || []).filter(function(c){ return c.status === 'active'; }).length;
+    var codesCount = (p.codes || []).filter(function(c){ return c.status === 'active' && !isExpired(c); }).length;
     var campCount = (p.campaigns || []).length;
 
     var steps = '<ol style="list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;">'
@@ -846,7 +857,7 @@ html.dark {
     var p = (currentConfig && currentConfig.promotions) || {};
     renderActivationBanner(p);
     var codes = p.codes || [];
-    var active = codes.filter(function(c){ return c.status === 'active'; });
+    var active = codes.filter(function(c){ return c.status === 'active' && !isExpired(c); });
     var uses = codes.reduce(function(s, c){ return s + (c.uses || 0); }, 0);
     var avg = active.length ? Math.round(active.reduce(function(s,c){ return s + (c.discount||0); }, 0) / active.length) : 0;
 

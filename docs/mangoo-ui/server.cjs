@@ -2024,7 +2024,8 @@ function sanitizeVendorConfig(config) {
     c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
     c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', reports: [], schedules: [], periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
     c.support = Object.assign({}, c.support || {}, { openTickets: 0, resolvedTickets: 0, avgResponseHours: 0, articles: 0, tickets: [] });
-    c.promotions = Object.assign({}, c.promotions || {}, { ca: 0 });
+    c.promotions = Object.assign({}, c.promotions || {});
+    if (typeof c.promotions.ca !== 'number' || !isFinite(c.promotions.ca)) c.promotions.ca = 0;
     if (c.decouverte) {
       c.decouverte.impressions = 0;
       c.decouverte.clics = 0;
@@ -4993,6 +4994,20 @@ function settleTransaction(txn) {
         }
       });
       saveCatalogue();
+      // Module Promotions : incrémente le compteur d'utilisations du code promo
+      // utilisé et ajoute le CA réellement encaissé au cumul `promotions.ca`.
+      if (order.discount && order.discount.codeType === 'promo' && order.discount.code) {
+        const cfg = vendorConfigFor(order.vendorId);
+        const promoCode = String(order.discount.code).toUpperCase();
+        const promo = (cfg && cfg.promotions && Array.isArray(cfg.promotions.codes))
+          ? cfg.promotions.codes.find(function (p) { return p && String(p.code || '').toUpperCase() === promoCode; })
+          : null;
+        if (promo) {
+          promo.uses = Math.max(0, Math.round(Number(promo.uses) || 0)) + 1;
+          cfg.promotions.ca = Math.round(Number(cfg.promotions.ca) || 0) + Math.round(Number(order.total) || 0);
+          saveVendorConfig();
+        }
+      }
       // Crédite le vendeur (net de commission) et trace le règlement au journal.
       const vendorUser = userByRoutingId(order.vendorId);
       const vendorKey = canonicalRoutingId(order.vendorId);
@@ -9874,9 +9889,21 @@ function handleHttp(req, res) {
       return { code: raw, codeType: 'parrainage', percent: 10, amount: Math.round(subtotal * 10 / 100), label: 'Parrainage (' + raw + ')' };
     }
 
-    // Code promo actif du module Promotions.
-    const promo = promos.find(function (p) { return p && String(p.code || '').toUpperCase() === raw && p.status === 'active'; });
+    // Code promo actif du module Promotions. La durée de validité est
+    // contrôlée côté serveur (source de vérité) : un code dont le délai
+    // `createdAt + durationDays` est dépassé est marqué expiré et refusé.
+    const promo = promos.find(function (p) { return p && String(p.code || '').toUpperCase() === raw; });
     if (promo) {
+      if (promo.status === 'active') {
+        const durationDays = Number(promo.durationDays) || 0;
+        const createdMs = promo.createdAt ? new Date(promo.createdAt).getTime() : 0;
+        if (durationDays > 0 && createdMs > 0 && (createdMs + durationDays * 86400000) <= Date.now()) {
+          promo.status = 'expiree';
+          promo.expiredAt = new Date().toISOString();
+          saveVendorConfig();
+        }
+      }
+      if (promo.status !== 'active') return { error: 'Code invalide ou expiré.' };
       const percent = Math.max(0, Math.min(100, Number(promo.discount) || 0));
       return { code: raw, codeType: 'promo', percent: percent, amount: Math.round(subtotal * percent / 100), label: 'Remise promo (' + raw + ')' };
     }

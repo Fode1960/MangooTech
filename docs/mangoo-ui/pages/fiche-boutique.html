@@ -408,6 +408,17 @@ html.dark {
     </div>
   </section>
 
+  <!-- ===== BANDEAU CAMPAGNE À VENIR ===== -->
+  <section id="campaign-banner" style="display:none; background-color: rgb(var(--mgt-accent-50)); border-bottom: 1px solid rgb(var(--mgt-accent-200));">
+    <div class="mx-auto max-w-[1200px] px-6 py-4 flex items-center gap-3">
+      <i data-lucide="calendar" class="h-5 w-5 flex-shrink-0" style="color: rgb(var(--mgt-accent-600));"></i>
+      <div class="min-w-0">
+        <p id="campaign-banner-title" class="text-sm font-semibold" style="color: rgb(var(--mgt-accent-800)); font-family: var(--mgt-font-sans);">Campagne à venir</p>
+        <p id="campaign-banner-sub" class="caption" style="color: rgb(var(--mgt-accent-700)); font-family: var(--mgt-font-sans);"></p>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== BARRE D'ACTIONS ===== -->
   <section class="py-6" style="background-color: rgb(var(--mgt-background)); border-bottom: 1px solid rgb(var(--mgt-border));">
     <div class="mx-auto max-w-[1200px] px-6 flex flex-wrap items-center gap-3">
@@ -2268,11 +2279,50 @@ window.__mgtInitBoutique = function () {
     })
     .catch(function () {});
 
+  function renderCampaignBanner(list){
+    var banner = document.getElementById('campaign-banner');
+    if (!banner) return;
+    var today = new Date();
+    var mm = today.getMonth() + 1;
+    var dd = today.getDate();
+    var todayStr = today.getFullYear() + '-' + (mm < 10 ? '0' : '') + mm + '-' + (dd < 10 ? '0' : '') + dd;
+    var upcoming = null;
+    if (Array.isArray(list)) {
+      for (var i = 0; i < list.length; i++) {
+        var camp = list[i];
+        if (!camp || !camp.name) continue;
+        var s = String(camp.startsAt || '').slice(0, 10);
+        if (!s || s < todayStr) continue; // uniquement les campagnes à venir
+        if (!upcoming || s < String(upcoming.startsAt || '').slice(0, 10)) upcoming = camp;
+      }
+    }
+    if (!upcoming) { banner.style.display = 'none'; return; }
+    var titleEl = document.getElementById('campaign-banner-title');
+    var subEl = document.getElementById('campaign-banner-sub');
+    if (titleEl) titleEl.textContent = 'Campagne : ' + upcoming.name;
+    if (subEl) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(upcoming.startsAt || ''));
+      var months = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+      var dateLabel = '';
+      if (m) {
+        var day = parseInt(m[3], 10);
+        var mon = months[parseInt(m[2], 10) - 1] || '';
+        dateLabel = 'Dès le ' + day + ' ' + mon + ' ' + m[1];
+      }
+      var parts = [];
+      if (dateLabel) parts.push(dateLabel);
+      if (upcoming.desc) parts.push(upcoming.desc);
+      subEl.textContent = parts.join(' · ');
+    }
+    banner.style.display = '';
+  }
+
   fetch('/api/vendor-config?vendor=' + encodeURIComponent(vendorId), { headers: { 'Accept': 'application/json' } })
     .then(function (r) { return r.json(); })
     .then(function (data) {
       var c = data && data.config;
       if (!c) return;
+      renderCampaignBanner((c.promotions && c.promotions.campaigns) || []);
       var p = c.profile || {};
       if (c.rating != null) currentRating = Number(c.rating) || null;
       currentRatingCount = (c.ratingCount != null) ? (Number(c.ratingCount) || 0) : 0;
