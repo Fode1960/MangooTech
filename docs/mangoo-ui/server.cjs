@@ -1754,14 +1754,14 @@ function seedVendorConfig() {
       decouverte: {
         public: true,
         rayonKm: 25,
-        pays: ['Senegal', 'Cameroun', 'Cote d\'Ivoire'],
-        villes: ['Dakar', 'Pikine', 'Guediawaye', 'Rufisque'],
-        badges: ['certifie', 'promo'],
+        pays: ['Senegal'],
+        villes: ['Dakar'],
+        badges: [],
         apparaitDans: ['carte', 'recherche', 'recommandations'],
-        impressions: 2840,
-        clics: 416,
-        tauxClic: 14.6,
-        recommandations: 132
+        impressions: 0,
+        clics: 0,
+        tauxClic: 0,
+        recommandations: 0
       }
     }
   };
