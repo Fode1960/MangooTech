@@ -1711,9 +1711,9 @@ function seedVendorConfig() {
       parrainage: {
         enabled: true,
         code: 'DAN10',
-        invited: 24,
+        invited: 0,
         rewardPerInvite: 500,
-        earned: 12000
+        earned: 0
       },
       rapports: {
         period: '2026-08',
@@ -2026,7 +2026,9 @@ function sanitizeVendorConfig(config) {
     if (typeof c.fidelite.redeemed !== 'number' || !isFinite(c.fidelite.redeemed)) c.fidelite.redeemed = 0;
     if (typeof c.fidelite.retention !== 'number' || !isFinite(c.fidelite.retention)) c.fidelite.retention = 0;
     if (!Array.isArray(c.fidelite.rewards)) c.fidelite.rewards = fideliteRewardsFor(vid);
-    c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
+    c.parrainage = Object.assign({}, c.parrainage || {});
+    if (typeof c.parrainage.invited !== 'number' || !isFinite(c.parrainage.invited)) c.parrainage.invited = 0;
+    if (typeof c.parrainage.earned !== 'number' || !isFinite(c.parrainage.earned)) c.parrainage.earned = 0;
     c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', reports: [], schedules: [], periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
     c.support = Object.assign({}, c.support || {}, { openTickets: 0, resolvedTickets: 0, avgResponseHours: 0, articles: 0, tickets: [] });
     c.promotions = Object.assign({}, c.promotions || {});
@@ -5028,6 +5030,19 @@ function settleTransaction(txn) {
           fidCfg.fidelite.members = keys.length;
         }
         saveVendorConfig();
+      }
+      // Module Parrainage : à la première commande réglée d'un filleul ayant
+      // utilisé le code de parrainage du vendeur, compte le filleul et crédite
+      // le gain fixe `rewardPerInvite`. Idempotent : la commande n'est soldée
+      // qu'une seule fois (`order.status !== 'payee'`).
+      if (order.discount && order.discount.codeType === 'parrainage' && order.discount.code) {
+        const parCfg = vendorConfigFor(order.vendorId);
+        if (parCfg && parCfg.parrainage) {
+          const perInvite = Math.max(0, Math.round(Number(parCfg.parrainage.rewardPerInvite) || 0));
+          parCfg.parrainage.invited = Math.round(Number(parCfg.parrainage.invited) || 0) + 1;
+          parCfg.parrainage.earned = Math.round(Number(parCfg.parrainage.earned) || 0) + perInvite;
+          saveVendorConfig();
+        }
       }
       // Crédite le vendeur (net de commission) et trace le règlement au journal.
       const vendorUser = userByRoutingId(order.vendorId);
