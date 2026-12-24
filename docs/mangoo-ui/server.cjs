@@ -1702,10 +1702,10 @@ function seedVendorConfig() {
       fidelite: {
         enabled: true,
         pointsPerOrder: 10,
-        members: 128,
-        pointsDistributed: 6400,
-        redeemed: 64,
-        retention: 72,
+        members: 0,
+        pointsDistributed: 0,
+        redeemed: 0,
+        retention: 0,
         rewards: fideliteRewardsFor('pro-41cafa4bcb31')
       },
       parrainage: {
@@ -2020,7 +2020,12 @@ function sanitizeVendorConfig(config) {
       c.profile = Object.assign({}, c.profile || {}, { logo: '/assets/dan-boutique-logo.svg' });
     }
     c.ranking = { score: 0, position: 0, positionLabel: '', factors: { boost: 0, verification: 0, avis: 0, completude: 0 } };
-    c.fidelite = Object.assign({}, c.fidelite || {}, { members: 0, pointsDistributed: 0, redeemed: 0, retention: 0, rewards: fideliteRewardsFor(vid) });
+    c.fidelite = Object.assign({}, c.fidelite || {});
+    if (typeof c.fidelite.members !== 'number' || !isFinite(c.fidelite.members)) c.fidelite.members = 0;
+    if (typeof c.fidelite.pointsDistributed !== 'number' || !isFinite(c.fidelite.pointsDistributed)) c.fidelite.pointsDistributed = 0;
+    if (typeof c.fidelite.redeemed !== 'number' || !isFinite(c.fidelite.redeemed)) c.fidelite.redeemed = 0;
+    if (typeof c.fidelite.retention !== 'number' || !isFinite(c.fidelite.retention)) c.fidelite.retention = 0;
+    if (!Array.isArray(c.fidelite.rewards)) c.fidelite.rewards = fideliteRewardsFor(vid);
     c.parrainage = Object.assign({}, c.parrainage || {}, { invited: 0, earned: 0 });
     c.rapports = Object.assign({}, c.rapports || {}, { revenue: 0, orders: 0, views: 0, conversion: 0, generated: 0, downloads: 0, scheduled: 0, storage: '0 Ko', lastExportAt: '', reports: [], schedules: [], periods: { '7j': { orders: 0, revenue: 0 }, '30j': { orders: 0, revenue: 0 }, '90j': { orders: 0, revenue: 0 } } });
     c.support = Object.assign({}, c.support || {}, { openTickets: 0, resolvedTickets: 0, avgResponseHours: 0, articles: 0, tickets: [] });
@@ -5007,6 +5012,22 @@ function settleTransaction(txn) {
           cfg.promotions.ca = Math.round(Number(cfg.promotions.ca) || 0) + Math.round(Number(order.total) || 0);
           saveVendorConfig();
         }
+      }
+      // Module Fidélité : crédite les points du programme à chaque commande
+      // réglée et compte un nouveau membre uniquement si ce client n'a jamais
+      // été vu (clé client normalisée, idempotent).
+      const fidCfg = vendorConfigFor(order.vendorId);
+      if (fidCfg && fidCfg.fidelite && fidCfg.fidelite.enabled !== false) {
+        const perOrder = Math.max(0, Math.round(Number(fidCfg.fidelite.pointsPerOrder) || 0));
+        fidCfg.fidelite.pointsDistributed = Math.round(Number(fidCfg.fidelite.pointsDistributed) || 0) + perOrder;
+        const clientKey = String(order.clientId || '') || (order.clientPhone ? normalizePhone(order.clientPhone) : '');
+        if (clientKey) {
+          const keys = Array.isArray(fidCfg.fidelite.memberKeys) ? fidCfg.fidelite.memberKeys.slice() : [];
+          if (keys.indexOf(clientKey) === -1) keys.push(clientKey);
+          fidCfg.fidelite.memberKeys = keys;
+          fidCfg.fidelite.members = keys.length;
+        }
+        saveVendorConfig();
       }
       // Crédite le vendeur (net de commission) et trace le règlement au journal.
       const vendorUser = userByRoutingId(order.vendorId);
