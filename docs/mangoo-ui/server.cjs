@@ -1736,13 +1736,11 @@ function seedVendorConfig() {
         }
       },
       support: {
-        openTickets: 1,
-        resolvedTickets: 18,
-        avgResponseHours: 3,
-        articles: 24,
-        tickets: [
-          { id: 'tk-1043', subject: 'Compte & accès', status: 'ouvert', updatedAt: '2026-08-19T17:38:16.474Z' }
-        ]
+        openTickets: 0,
+        resolvedTickets: 0,
+        avgResponseHours: 0,
+        articles: 0,
+        tickets: []
       },
       promotions: {
         enabled: true,

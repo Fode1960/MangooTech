@@ -294,7 +294,7 @@ html.dark {
           </span>
           <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-muted-foreground))] bg-[rgb(var(--mgt-muted))] px-2.5 py-0.5 rounded-full">
             <span class="w-2 h-2 rounded-full bg-[rgb(var(--mgt-info))]"></span>
-            0 article
+            <span id="header-articles">0 article</span>
           </span>
         </div>
         <div class="flex items-center gap-4">
@@ -497,7 +497,6 @@ html.dark {
         }
 
         var cfg = null;
-        var nextTicketNumber = 1;
 
         function setText(id, value) {
           var el = document.getElementById(id);
@@ -547,6 +546,7 @@ html.dark {
           var avgEl = document.getElementById('kpi-avg-response');
           if (avgEl) avgEl.innerHTML = avgHours + '<span class="text-lg font-medium text-[rgb(var(--mgt-muted-foreground))]"> h</span>';
           setText('kpi-articles', articles);
+          setText('header-articles', articles + (articles > 1 ? ' articles' : ' article'));
           renderTickets(s.tickets || []);
         }
 
@@ -565,7 +565,7 @@ html.dark {
             }
 
             var ticket = {
-              id: 'tk-' + nextTicketNumber,
+              id: 'tk-' + Date.now(),
               subject: subject,
               status: 'ouvert',
               updatedAt: new Date().toISOString()
@@ -579,7 +579,6 @@ html.dark {
             cfg.support = cfg.support || {};
             cfg.support.tickets = tickets;
             cfg.support.openTickets = openTickets;
-            nextTicketNumber++;
 
             var done = function () { render(); };
             if (window.MangooVendorConfig) {
