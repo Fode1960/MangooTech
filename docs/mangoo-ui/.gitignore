@@ -34,6 +34,9 @@ data/inventaire-mouvements.json
 data/offres-jour.json
 data/boutique-orders.json
 data/notifications.json
+data/push-subscriptions.json
+data/reappro-commandes.json
+data/trials.json
 
 # Sauvegardes locales (ne pas versionner)
 backups/
