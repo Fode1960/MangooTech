@@ -539,7 +539,7 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Soyez alerté dès qu'un client commande</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked class="sr-only peer">
+                <input type="checkbox" id="pref-new-order" checked class="sr-only peer">
                 <div class="w-11 h-6 rounded-full bg-[rgb(var(--mgt-border))] transition-colors peer-checked:bg-[rgb(var(--mgt-primary))] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
               </label>
             </div>
@@ -549,7 +549,7 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Rappel avant chaque expédition de commande</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked class="sr-only peer">
+                <input type="checkbox" id="pref-order-reminders" checked class="sr-only peer">
                 <div class="w-11 h-6 rounded-full bg-[rgb(var(--mgt-border))] transition-colors peer-checked:bg-[rgb(var(--mgt-primary))] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
               </label>
             </div>
@@ -559,7 +559,7 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Soyez alerté quand un client laisse un avis</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked class="sr-only peer">
+                <input type="checkbox" id="pref-avis" checked class="sr-only peer">
                 <div class="w-11 h-6 rounded-full bg-[rgb(var(--mgt-border))] transition-colors peer-checked:bg-[rgb(var(--mgt-primary))] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
               </label>
             </div>
@@ -569,7 +569,7 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Versements et commissions</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked class="sr-only peer">
+                <input type="checkbox" id="pref-payment-alerts" checked class="sr-only peer">
                 <div class="w-11 h-6 rounded-full bg-[rgb(var(--mgt-border))] transition-colors peer-checked:bg-[rgb(var(--mgt-primary))] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
               </label>
             </div>
@@ -579,7 +579,7 @@ html.dark {
                 <p class="text-xs text-[rgb(var(--mgt-muted-foreground))]">Nouveautés et conseils de la plateforme</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" class="sr-only peer">
+                <input type="checkbox" id="pref-newsletter" class="sr-only peer">
                 <div class="w-11 h-6 rounded-full bg-[rgb(var(--mgt-border))] transition-colors peer-checked:bg-[rgb(var(--mgt-primary))] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
               </label>
             </div>
@@ -815,6 +815,7 @@ html.dark {
 </script>
 
 <script src="../assets/mangoo-demo-sandbox.js"></script><script src="../assets/mangoo-vendor.js"></script>
+<script src="../assets/mangoo-vendor-config.js"></script>
 <script src="../assets/mangoo-dashboard-shell.js"></script>
 <script>
 (function () {
@@ -880,6 +881,52 @@ html.dark {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) refreshToggle();
   });
+})();
+</script>
+
+<script>
+(function () {
+  // Préférences de notification : chaque case correspond à une clé de la
+  // section `notifications` de la config partagée du vendeur, persistée côté
+  // serveur (mangoo-vendor-config.js). Les cases sont restaurées au chargement
+  // et enregistrées à chaque changement.
+  var PREFS = [
+    { id: 'pref-new-order', key: 'newOrder', def: true },
+    { id: 'pref-order-reminders', key: 'orderReminders', def: true },
+    { id: 'pref-avis', key: 'avis', def: true },
+    { id: 'pref-payment-alerts', key: 'paymentAlerts', def: true },
+    { id: 'pref-newsletter', key: 'newsletter', def: false }
+  ];
+
+  function applyPrefs(cfg) {
+    var prefs = (cfg && cfg.notifications) || {};
+    PREFS.forEach(function (p) {
+      var el = document.getElementById(p.id);
+      if (!el) return;
+      el.checked = (p.key in prefs) ? !!prefs[p.key] : p.def;
+    });
+  }
+
+  function bind() {
+    PREFS.forEach(function (p) {
+      var el = document.getElementById(p.id);
+      if (!el) return;
+      el.addEventListener('change', function () {
+        var patch = {};
+        patch[p.key] = el.checked;
+        if (window.MangooVendorConfig && window.MangooVendorConfig.patch) {
+          window.MangooVendorConfig.patch('notifications', patch).catch(function () {});
+        }
+      });
+    });
+  }
+
+  if (window.MangooVendorConfig) {
+    bind();
+    window.MangooVendorConfig.get().then(function (res) {
+      if (res && res.ok) applyPrefs(res.config || {});
+    }).catch(function () {});
+  }
 })();
 </script>
 </body>

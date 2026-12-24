@@ -1662,11 +1662,14 @@ function seedVendorConfig() {
         sms: true,
         push: true,
         newOrder: true,
+        orderReminders: true,
         messages: true,
         avis: true,
+        paymentAlerts: true,
         promotions: true,
         lowStock: true,
-        liveAlerts: true
+        liveAlerts: true,
+        newsletter: false
       },
       verification: {
         status: 'en_attente',
@@ -1814,8 +1817,9 @@ function blankVendorConfig(vendorId) {
     },
     notifications: {
       email: true, sms: true, push: true,
-      newOrder: true, messages: true, avis: true,
-      promotions: true, lowStock: true, liveAlerts: true
+      newOrder: true, orderReminders: true, messages: true, avis: true,
+      paymentAlerts: true, promotions: true, lowStock: true, liveAlerts: true,
+      newsletter: false
     },
     verification: {
       status: 'non_soumis',
