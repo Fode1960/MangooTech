@@ -4661,7 +4661,12 @@ function operatorConfigured(id) {
   if (op.configKeys.some(function (k) { return process.env[k] && String(process.env[k]).trim() !== ''; })) return true;
   // Bictorys (agrégateur) peut porter l'opérateur en mode réel : on le
   // considère alors comme configuré même si ses clés directes sont absentes.
-  if (bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(id)) return true;
+  // En sandbox, l'opérateur doit en plus être effectivement actif côté Bictorys
+  // (Wave/Orange pour le Sénégal ; MTN en CI ; Moov non activé).
+  if (bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(id)) {
+    if (typeof bictorys.operatorAvailable === 'function' && !bictorys.operatorAvailable(id)) return false;
+    return true;
+  }
   return false;
 }
 
@@ -4747,8 +4752,13 @@ function paymentProviderFor(op) {
   if (op && op.id === 'wave' && wavePayment && wavePayment.configured()) return wavePayment.WavePaymentProvider;
   if (op && op.id === 'orange' && orangeMoney && orangeMoney.configured()) return orangeMoney.OrangeMoneyProvider;
   // Bictorys (agrégateur) porte Wave / Orange / MTN / Moov quand il est
-  // configuré — prioritaire sur le mode démo, en dernier recours.
-  if (op && bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(op.id)) return bictorys.BictorysProvider;
+  // configuré — prioritaire sur le mode démo, en dernier recours. En sandbox,
+  // seuls les opérateurs réellement actifs (Wave/Orange pour SN) sont routés
+  // vers Bictorys ; les autres retombent en démo plutôt que d'échouer en 400.
+  if (op && bictorys && bictorys.configured() && bictorys.paymentTypeForOperator(op.id)) {
+    if (typeof bictorys.operatorAvailable === 'function' && !bictorys.operatorAvailable(op.id)) return DemoPaymentProvider;
+    return bictorys.BictorysProvider;
+  }
   return DemoPaymentProvider;
 }
 
@@ -10194,6 +10204,7 @@ function handleHttp(req, res) {
 
       const returnUrl = String(body.returnUrl || siteBase(req) + '/pages/fiche-boutique.html?vendorId=' + encodeURIComponent(vendorId) + '&mgt_checkout=1');
       provider.initiate({
+        operator: op.id,
         amount: total,
         reference: reference,
         returnUrl: returnUrl,
@@ -10352,6 +10363,7 @@ function handleHttp(req, res) {
         status: 'initiated'
       });
       provider.initiate({
+        operator: op.id,
         amount: amount,
         reference: reference,
         returnUrl: returnUrl,

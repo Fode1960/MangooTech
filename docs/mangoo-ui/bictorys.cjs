@@ -21,9 +21,18 @@
 
 const crypto = require('crypto');
 
-const BICTORYS_API_URL = String(process.env.BICTORYS_API_URL || 'https://api.test.bictorys.com').replace(/\/+$/, '');
-const BICTORYS_API_KEY = String(process.env.BICTORYS_API_KEY || '').trim();
-const BICTORYS_WEBHOOK_SECRET = String(process.env.BICTORYS_WEBHOOK_SECRET || '').trim();
+// Lecture paresseuse de process.env : server.cjs charge le fichier `.env`
+// APRÈS le require() de ce module. Des accesseurs garantissent qu'on lit
+// toujours la valeur courante (sinon la clé resterait figée à vide).
+function getApiUrl() {
+  return String(process.env.BICTORYS_API_URL || 'https://api.test.bictorys.com').replace(/\/+$/, '');
+}
+function getApiKey() {
+  return String(process.env.BICTORYS_API_KEY || '').trim();
+}
+function getWebhookSecret() {
+  return String(process.env.BICTORYS_WEBHOOK_SECRET || '').trim();
+}
 
 // Mapping opérateur applicatif -> payment_type Bictorys. Free Mobile Sénégal
 // n'est pas porté par Bictorys : il reste donc en mode démo.
@@ -35,12 +44,31 @@ const OPERATOR_PAYMENT_TYPES = {
 };
 
 function configured() {
-  return BICTORYS_API_KEY !== '';
+  return getApiKey() !== '';
 }
 
 function paymentTypeForOperator(opId) {
   const id = String(opId || '').toLowerCase();
   return OPERATOR_PAYMENT_TYPES[id] || null;
+}
+
+function isSandbox() {
+  return getApiUrl().indexOf('api.test.bictorys.com') >= 0;
+}
+
+// Un opérateur mappé vers Bictorys n'est pas forcément actif côté marchand.
+// En sandbox (mars 2026), seuls Wave (SN/CI) et Orange Money (SN/CI) sont
+// opérationnels ; MTN Money n'est actif qu'en CI, et Moov n'est pas encore
+// activé. En production, tous les opérateurs du compte sont supposés actifs.
+function operatorAvailable(opId, country) {
+  if (!paymentTypeForOperator(opId)) return false;
+  if (isSandbox()) {
+    const id = String(opId || '').toLowerCase();
+    const c = String(country || 'SN').toUpperCase();
+    if (id === 'moov') return false;
+    if (id === 'mtn' && c !== 'CI') return false;
+  }
+  return true;
 }
 
 function hmacHex(secret, payload) {
@@ -75,7 +103,7 @@ async function createCharge(opts) {
     country: String(opts.country || 'SN'),
     paymentReference: String(opts.reference || ''),
     successRedirectUrl: String(opts.successUrl || ''),
-    ErrorRedirectUrl: String(opts.errorUrl || '') // ⚠️ « ErrorRedirectUrl » avec un E majuscule
+    errorRedirectUrl: String(opts.errorUrl || '')
   };
   if (opts.customer && typeof opts.customer === 'object') {
     body.customerObject = opts.customer;
@@ -85,14 +113,14 @@ async function createCharge(opts) {
   const query = paymentType === 'card'
     ? 'payment_type=card&payment_category=card'
     : 'payment_type=' + encodeURIComponent(paymentType);
-  const url = BICTORYS_API_URL + '/pay/v1/charges?' + query;
+  const url = getApiUrl() + '/pay/v1/charges?' + query;
 
   const MAX_RETRIES = 3;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0) await sleep(Math.pow(2, attempt) * 2000);
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'X-Api-Key': BICTORYS_API_KEY, 'Content-Type': 'application/json' },
+      headers: { 'X-Api-Key': getApiKey(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
     const text = await res.text();
@@ -112,10 +140,11 @@ async function createCharge(opts) {
 
     // 403 HTML = WAF rate-limit → retry. 403 JSON = « Access right not
     // sufficient » (mauvaise clé) → on ne retry pas, on lève l'erreur.
-    if (res.status === 403 && /<html|Forbidden/i.test(text) && attempt < MAX_RETRIES) {
-      continue;
+    if (res.status === 403 && /<html|Forbidden/i.test(text)) {
+      if (attempt < MAX_RETRIES) continue;
+      throw new Error('Bictorys (charge) : trop de requêtes rapprochées (WAF 403). Patientez quelques secondes puis réessayez.');
     }
-    throw new Error('Bictorys (charge) : ' + ((data && (data.message || data.error)) || ('HTTP ' + res.status)));
+    throw new Error('Bictorys (charge) : ' + ((data && (data.details || data.message || data.error)) || ((data && data.title) || ('HTTP ' + res.status))));
   }
   throw new Error('Bictorys (charge) : maximum de tentatives atteint.');
 }
@@ -125,7 +154,8 @@ async function createCharge(opts) {
 // (X-Webhook-Signature + X-Webhook-Timestamp).
 function verifyWebhook(rawBody, headers) {
   headers = headers || {};
-  if (!BICTORYS_WEBHOOK_SECRET) return false;
+  const secret = getWebhookSecret();
+  if (!secret) return false;
   const signature = String(headers['x-webhook-signature'] || '');
   const timestamp = String(headers['x-webhook-timestamp'] || '');
   const secretKey = String(headers['x-secret-key'] || '');
@@ -133,11 +163,11 @@ function verifyWebhook(rawBody, headers) {
   if (signature && timestamp) {
     const ts = parseInt(timestamp, 10);
     if (isNaN(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 5 * 60) return false;
-    const expected = 'sha256=' + hmacHex(BICTORYS_WEBHOOK_SECRET, timestamp + '.' + String(rawBody || ''));
+    const expected = 'sha256=' + hmacHex(secret, timestamp + '.' + String(rawBody || ''));
     return safeEqual(signature, expected);
   }
   if (secretKey) {
-    return safeEqual(secretKey, BICTORYS_WEBHOOK_SECRET);
+    return safeEqual(secretKey, secret);
   }
   return false;
 }
@@ -193,9 +223,10 @@ const BictorysProvider = {
 };
 
 module.exports = {
-  BICTORYS_API_URL: BICTORYS_API_URL,
+  get BICTORYS_API_URL() { return getApiUrl(); },
   configured: configured,
   paymentTypeForOperator: paymentTypeForOperator,
+  operatorAvailable: operatorAvailable,
   createCharge: createCharge,
   verifyWebhook: verifyWebhook,
   isCompletedStatus: isCompletedStatus,

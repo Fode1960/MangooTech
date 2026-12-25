@@ -163,9 +163,9 @@
     card.appendChild(dot);
     card.appendChild(info);
 
-    var modeBadge = op.mode === 'sandbox'
-      ? el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-warning)/0.18)', color: 'rgb(var(--mgt-accent-700))' } }, 'TEST')
-      : el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-success)/0.18)', color: 'rgb(var(--mgt-primary-700))' } }, 'LIVE');
+    var modeBadge = op.mode === 'live'
+      ? el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-success)/0.18)', color: 'rgb(var(--mgt-primary-700))' } }, 'LIVE')
+      : el('span', { style: { padding: '2px 8px', borderRadius: '9999px', fontSize: '10px', fontWeight: '700', background: 'rgb(var(--mgt-warning)/0.18)', color: 'rgb(var(--mgt-accent-700))' } }, 'TEST');
     card.appendChild(modeBadge);
 
     var radio = el('span', { style: {
@@ -188,6 +188,11 @@
     return new Promise(function (resolve, reject) {
       getOperators().then(function (operators) {
         var mobileOperators = operators.filter(function (o) { return o; });
+        // En mode live, on n'affiche que les opérateurs réellement actifs
+        // (mode « live »). Les opérateurs démo ne sont listés que lorsqu'aucun
+        // opérateur réel n'est disponible (mode démo global).
+        var liveOps = mobileOperators.filter(function (o) { return o.mode === 'live'; });
+        if (liveOps.length) mobileOperators = liveOps;
         if (!mobileOperators.length) mobileOperators = seedFallbackOperators();
 
         var state = { operator: mobileOperators[0] && mobileOperators[0].id, phone: '', otp: '' };
@@ -380,8 +385,11 @@
             grid.appendChild(c);
           });
           body.appendChild(grid);
-          var sandbox = el('p', { style: { margin: '12px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-accent-700))', background: 'rgb(var(--mgt-warning)/0.12)', padding: '8px 10px', borderRadius: '8px' } }, 'Mode démonstration : aucune clé API fournie, le paiement est simulé.');
-          body.appendChild(sandbox);
+          var hasLive = mobileOperators.some(function (o) { return o.mode === 'live'; });
+          if (!hasLive) {
+            var sandbox = el('p', { style: { margin: '12px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-accent-700))', background: 'rgb(var(--mgt-warning)/0.12)', padding: '8px 10px', borderRadius: '8px' } }, 'Mode démonstration : aucune clé API fournie, le paiement est simulé.');
+            body.appendChild(sandbox);
+          }
 
           clearFooter();
           var back = secondaryBtn('Annuler');
@@ -442,7 +450,7 @@
           body.appendChild(otpInput);
           body.appendChild(errEl);
 
-          var hint = (op && op.mode === 'sandbox')
+          var hint = (op && op.mode !== 'live')
             ? 'Mode test : saisissez un code quelconque (sauf 0000 qui simule un refus).'
             : 'Validez la demande sur votre téléphone (USSD / push).';
           body.appendChild(el('p', { style: { margin: '4px 0 0', fontSize: '11px', color: 'rgb(var(--mgt-muted-foreground))' } }, hint));
