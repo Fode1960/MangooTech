@@ -281,7 +281,7 @@ html.dark {
           <h1 class="h3 tabular-nums">Abonnement & Pack</h1>
           <span class="inline-flex items-center gap-2 caption text-[rgb(var(--mgt-primary-600))] bg-[rgb(var(--mgt-primary-50))] px-2.5 py-0.5 rounded-full font-medium">
             <span class="w-2 h-2 rounded-full bg-[rgb(var(--mgt-success))]"></span>
-            <span id="header-pack-label">Pack Découverte actif</span>
+            <span id="header-pack-label">Pack Visibilité actif</span>
           </span>
         </div>
         <div class="flex items-center gap-4">
@@ -311,24 +311,24 @@ html.dark {
             <div>
               <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold mb-4">
                 <i data-lucide="badge-check" class="w-4 h-4"></i>
-                <span id="hero-pack-name">Pack Découverte</span>
+                <span id="hero-pack-name">Pack Visibilité</span>
               </div>
               <h2 class="h2 mb-2">Votre abonnement est actif</h2>
-              <p class="body-l text-white/80 max-w-xl" id="hero-pack-desc">Le pack gratuit pour bien démarrer : fiche en ligne, catalogue 3 produits, badge de base et messagerie.</p>
+              <p class="body-l text-white/80 max-w-xl" id="hero-pack-desc">Le pack idéal pour développer votre activité : catalogue 50 produits, boosters, badge Promo et statistiques simples.</p>
             </div>
             <div class="text-right">
-              <p class="text-4xl font-bold tracking-tight tabular-nums" id="hero-pack-price">Gratuit</p>
-              <p class="caption text-white/70 mt-1" id="hero-pack-caption">sans frais mensuels</p>
+              <p class="text-4xl font-bold tracking-tight tabular-nums" id="hero-pack-price">5 000 FCFA</p>
+              <p class="caption text-white/70 mt-1" id="hero-pack-caption">par mois</p>
             </div>
           </div>
           <div class="relative mt-6 flex flex-wrap items-center gap-6 pt-6 border-t border-white/15">
             <div>
               <p class="caption text-white/60">Prochaine facturation</p>
-              <p class="text-sm font-semibold tabular-nums" id="hero-billing">Aucune</p>
+              <p class="text-sm font-semibold tabular-nums" id="hero-billing">5 000 FCFA / mois</p>
             </div>
             <div>
               <p class="caption text-white/60">Date de début</p>
-              <p class="text-sm font-semibold tabular-nums" id="hero-start">—</p>
+              <p class="text-sm font-semibold tabular-nums" id="hero-start">01/07/2026</p>
             </div>
             <div>
               <p class="caption text-white/60">Statut</p>
@@ -337,7 +337,7 @@ html.dark {
               </p>
             </div>
             <div class="ml-auto flex items-center gap-3">
-              <button id="hero-upgrade-btn" type="button" class="px-4 py-2 rounded-lg bg-white text-[rgb(var(--mgt-primary))] font-semibold text-sm hover:bg-white/90 transition-colors">Passer au Visibilité</button>
+              <button id="hero-upgrade-btn" type="button" class="px-4 py-2 rounded-lg bg-white text-[rgb(var(--mgt-primary))] font-semibold text-sm hover:bg-white/90 transition-colors">Passer au Professionnel</button>
               <button id="hero-discover-btn" type="button" class="px-4 py-2 rounded-lg border border-white/30 text-white font-semibold text-sm hover:bg-white/10 transition-colors">Découvrir les packs</button>
             </div>
           </div>
@@ -384,37 +384,37 @@ html.dark {
             <p class="body text-[rgb(var(--mgt-muted-foreground))] mt-1">Seul votre pack actif est en couleur. Les autres packs sont grisés : vous pouvez évoluer vers un pack supérieur ou rétrograder à tout moment.</p>
           </div>
           <div id="packs-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div class="bg-[rgb(var(--mgt-primary))] text-white rounded-xl p-6 shadow-[var(--mgt-shadow-md)] flex flex-col">
-              <div class="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-white/15 text-xs font-semibold mb-3">
-                <i data-lucide="check" class="w-3 h-3"></i> Votre pack
+            <div class="bg-[rgb(var(--mgt-muted))] border border-dashed border-[rgb(var(--mgt-border))] rounded-xl p-6 flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="h3 text-[rgb(var(--mgt-muted-foreground))]">Découverte</h3>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[rgb(var(--mgt-border))] text-[rgb(var(--mgt-muted-foreground))]">
+                  <i data-lucide="lock" class="w-3 h-3"></i> Verrouillé
+                </span>
               </div>
-              <h3 class="h3">Découverte</h3>
-              <p class="caption text-white/70 mb-4">Commission 8 % — vous gardez 92 %</p>
-              <p class="text-2xl font-bold tabular-nums mb-5">0 <span class="text-sm font-medium text-white/70">FCFA</span></p>
-              <ul class="space-y-2 text-sm text-white/80 flex-1">
+              <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-4">Commission 8 % — vous gardez 92 %</p>
+              <p class="text-2xl font-bold tabular-nums mb-5 text-[rgb(var(--mgt-muted-foreground))]">0 <span class="text-sm font-medium">FCFA</span></p>
+              <ul class="space-y-2 text-sm text-[rgb(var(--mgt-muted-foreground))] flex-1">
                 <li>Fiche en ligne</li>
                 <li>Catalogue 3 produits</li>
                 <li>Badge de base</li>
                 <li>Messagerie</li>
               </ul>
-              <button class="mt-5 py-2.5 rounded-lg bg-white text-[rgb(var(--mgt-primary))] text-sm font-semibold hover:bg-white/90 transition-colors">Pack actuel</button>
+              <button class="mt-5 py-2.5 rounded-lg border border-[rgb(var(--mgt-accent))] text-[rgb(var(--mgt-accent))] text-sm font-semibold hover:bg-[rgb(var(--mgt-accent-50))] transition-colors">Évoluer</button>
             </div>
-            <div class="bg-[rgb(var(--mgt-muted))] border border-dashed border-[rgb(var(--mgt-border))] rounded-xl p-6 flex flex-col">
-              <div class="flex items-center justify-between mb-3">
-                <h3 class="h3 text-[rgb(var(--mgt-muted-foreground))]">Visibilité</h3>
-                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[rgb(var(--mgt-border))] text-[rgb(var(--mgt-muted-foreground))]">
-                  <i data-lucide="lock" class="w-3 h-3"></i> Verrouillé
-                </span>
+            <div class="bg-[rgb(var(--mgt-primary))] text-white rounded-xl p-6 shadow-[var(--mgt-shadow-md)] flex flex-col">
+              <div class="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-white/15 text-xs font-semibold mb-3">
+                <i data-lucide="check" class="w-3 h-3"></i> Votre pack
               </div>
-              <p class="caption text-[rgb(var(--mgt-muted-foreground))] mb-4">Commission 5 % — vous gardez 95 %</p>
-              <p class="text-2xl font-bold tabular-nums mb-5 text-[rgb(var(--mgt-muted-foreground))]">5 000 <span class="text-sm font-medium">FCFA</span></p>
-              <ul class="space-y-2 text-sm text-[rgb(var(--mgt-muted-foreground))] flex-1">
+              <h3 class="h3">Visibilité</h3>
+              <p class="caption text-white/70 mb-4">Commission 5 % — vous gardez 95 %</p>
+              <p class="text-2xl font-bold tabular-nums mb-5">5 000 <span class="text-sm font-medium text-white/70">FCFA</span></p>
+              <ul class="space-y-2 text-sm text-white/80 flex-1">
                 <li>Catalogue 50 produits</li>
                 <li>Boosters</li>
                 <li>Badge Promo</li>
                 <li>Statistiques simples</li>
               </ul>
-              <button class="mt-5 py-2.5 rounded-lg border border-[rgb(var(--mgt-accent))] text-[rgb(var(--mgt-accent))] text-sm font-semibold hover:bg-[rgb(var(--mgt-accent-50))] transition-colors">Évoluer</button>
+              <button class="mt-5 py-2.5 rounded-lg bg-white text-[rgb(var(--mgt-primary))] text-sm font-semibold hover:bg-white/90 transition-colors">Pack actuel</button>
             </div>
             <div class="bg-[rgb(var(--mgt-muted))] border border-dashed border-[rgb(var(--mgt-border))] rounded-xl p-6 flex flex-col">
               <div class="flex items-center justify-between mb-3">
