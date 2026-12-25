@@ -103,7 +103,7 @@ async function createCharge(opts) {
     country: String(opts.country || 'SN'),
     paymentReference: String(opts.reference || ''),
     successRedirectUrl: String(opts.successUrl || ''),
-    errorRedirectUrl: String(opts.errorUrl || '')
+    ErrorRedirectUrl: String(opts.errorUrl || '')
   };
   if (opts.customer && typeof opts.customer === 'object') {
     body.customerObject = opts.customer;
