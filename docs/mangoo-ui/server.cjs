@@ -2903,6 +2903,14 @@ function isDemoVendor(id) {
   return !!(id && DEMO_VENDOR_IDS.has(id));
 }
 
+// Une boutique « fermée » (désactivée par son propriétaire depuis Paramètres)
+// ou « suspendue » (décision admin) ne doit plus apparaître dans l'annuaire
+// public (carte, recherche, leaderboard). Le masquage est réversible.
+function isVendorHidden(doc) {
+  const s = doc && doc.admin && doc.admin.status;
+  return s === 'fermee' || s === 'suspendue';
+}
+
 function carteVendors() {
   // Réconcilie l'état des boosters (expiration des badges échus) avant de
   // construire l'annuaire, afin que la carte reflète les badges actifs en
@@ -2918,6 +2926,7 @@ function carteVendors() {
   let nextId = 1;
   eligible.forEach(function (u) {
     const cfg = vendorConfigView(u.vendorId || u.id) || (u.vendorId ? vendorConfigFor(u.vendorId) : null);
+    if (isVendorHidden(cfg)) return;
     const profile = (cfg && cfg.profile) || {};
     const type = u.role === 'vendeur' ? 'boutique' : 'prestataire';
     const knownFix = knownVendorFix(u.vendorId || u.id, u.email);
@@ -3382,7 +3391,7 @@ function computeLeaderboard(currentVendorId) {
     const vid = u.vendorId || u.id;
     if (!vid || isDemoVendor(vid)) return;
     const doc = vendorConfigView(vid) || vendorConfigFor(vid);
-    if (!doc) return;
+    if (!doc || isVendorHidden(doc)) return;
     const bucket = rankingBucketFor(vid, u, doc);
     const ranking = computeRanking(vid, doc);
     const profile = (doc && doc.profile) || {};
@@ -8197,6 +8206,31 @@ function handleHttp(req, res) {
 
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ ok: true }));
+    });
+    return;
+  }
+
+  // Désactivation / réactivation du compte par le vendeur lui-même (réversible).
+  // « fermee » masque la boutique de l'annuaire public sans supprimer aucune
+  // donnée ; « active » la fait réapparaître. Un compte suspendu par l'admin ne
+  // peut pas être réactivé par son propriétaire.
+  if (urlPath === '/api/auth/account-status') {
+    if (req.method !== 'POST') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const user = userFromReq(req);
+    if (!user || !isSeller(user)) { res.writeHead(401, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Session expirée ou invalide.' })); return; }
+    readJsonBody(req, function (err, body) {
+      if (err) { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: err.message })); return; }
+      body = body || {};
+      const status = String(body.status || '').trim();
+      if (status !== 'active' && status !== 'fermee') { res.writeHead(400, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Statut invalide.' })); return; }
+      const doc = vendorConfigFor(routingIdForUser(user));
+      const current = doc.admin && doc.admin.status;
+      if (current === 'suspendue') { res.writeHead(403, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'Compte suspendu par l\'administration.' })); return; }
+      doc.admin = Object.assign({}, doc.admin || {}, { status: status, updatedAt: new Date().toISOString() });
+      doc.updatedAt = new Date().toISOString();
+      saveVendorConfig();
+      res.writeHead(200, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: true, status: status }));
     });
     return;
   }
