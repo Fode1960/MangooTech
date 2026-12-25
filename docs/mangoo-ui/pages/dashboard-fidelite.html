@@ -698,6 +698,24 @@ html.dark {
 
     if (window.__fidPage) window.__fidPage.setActive(f.enabled !== false);
 
+    // Hydrate les avantages de chaque niveau depuis la config (persistés par
+    // « Modifier »), afin que les modifications survivent au rechargement.
+    var levels = f.levels || [];
+    document.querySelectorAll('[data-level-action="edit"]').forEach(function (btn) {
+      var id = btn.getAttribute('data-level-id');
+      var match = null;
+      for (var i = 0; i < levels.length; i++) { if (levels[i].id === id) { match = levels[i]; break; } }
+      if (!match || !Array.isArray(match.perks) || !match.perks.length) return;
+      var card = btn.closest('.rounded-xl');
+      if (!card) return;
+      var ul = card.querySelector('ul');
+      if (ul) {
+        ul.innerHTML = match.perks.map(function (p) {
+          return '<li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-[rgb(var(--mgt-success))]"></i> ' + esc(p) + '</li>';
+        }).join('');
+      }
+    });
+
     var rewards = f.rewards || [];
     // Filtre de recherche sur les récompenses (par nom).
     var searchEl = document.getElementById('reward-search');
