@@ -617,6 +617,15 @@ html.dark {
       </div>
     </div>
   </section>
+
+  <!-- ===== RECOMMANDATIONS « VOUS AIMEREZ AUSSI » ===== -->
+  <section id="reco-section" class="mx-auto max-w-[1200px] px-6 pb-16" style="display:none;">
+    <div class="mb-5 flex items-center gap-2">
+      <i data-lucide="sparkles" class="h-5 w-5" style="color: rgb(var(--mgt-accent));"></i>
+      <h2 class="h3" style="color: rgb(var(--mgt-foreground));">Vous aimerez aussi</h2>
+    </div>
+    <div id="reco-grid" class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"></div>
+  </section>
 </main>
 
 <!-- ===== FOOTER ===== -->
@@ -1576,6 +1585,66 @@ html.dark {
           setText(document.getElementById('vendor-hours-sun'), c.horaires.dimanche.open ? (c.horaires.dimanche.openTime + ' - ' + c.horaires.dimanche.closeTime) : 'Fermé');
         }
       }
+      if (window.lucide) window.lucide.createIcons();
+    })
+    .catch(function () {});
+})();
+</script>
+<script>
+// Recommandations « Vous aimerez aussi » — alimentées par /api/recommandations
+// (catégorie + note + proximité). Rendu injecté sous la fiche courante.
+(function () {
+  var grid = document.getElementById('reco-grid');
+  var section = document.getElementById('reco-section');
+  if (!grid || !section) return;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function stars(rating) {
+    var n = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+    var out = '';
+    for (var i = 0; i < 5; i++) {
+      var on = i < n;
+      out += '<i data-lucide="star" class="h-3.5 w-3.5' + (on ? ' fill-current' : '') + '" style="color: ' + (on ? 'rgb(var(--mgt-accent-400))' : 'rgb(var(--mgt-border))') + ';"></i>';
+    }
+    return out;
+  }
+
+  function card(v) {
+    var page = v.type === 'boutique' ? 'fiche-boutique.html' : 'fiche.html';
+    var href = './' + page + '?vendorId=' + encodeURIComponent(v.vendorId || '');
+    var typeLabel = v.type === 'boutique' ? 'Boutique' : 'Prestataire';
+    var imgHtml = v.img
+      ? '<img src="' + esc(v.img) + '" alt="' + esc(v.name) + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;">'
+      : '<div class="flex h-full w-full items-center justify-center"><i data-lucide="store" class="h-8 w-8" style="color: rgb(var(--mgt-muted-foreground));"></i></div>';
+    var rating = Number(v.rating) || 0;
+    var city = (v.city ? esc(v.city) : '') + (v.country ? (v.city ? ', ' : '') + esc(v.country) : '');
+    return '<a href="' + href + '" class="group flex flex-col overflow-hidden rounded-lg border transition-colors hover:border-[rgb(var(--mgt-primary-300))]" style="border-color: rgb(var(--mgt-border)); border-radius: var(--mgt-radius-md); background-color: rgb(var(--mgt-card)); box-shadow: var(--mgt-shadow-sm); text-decoration: none;">' +
+      '<div class="relative h-32 w-full overflow-hidden" style="background-color: rgb(var(--mgt-muted));">' + imgHtml +
+        '<span class="absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-semibold" style="background-color: rgb(var(--mgt-primary-800)); color: rgb(var(--mgt-primary-foreground)); border-radius: var(--mgt-radius-full); font-family: var(--mgt-font-sans);">' + esc(typeLabel) + '</span>' +
+      '</div>' +
+      '<div class="flex flex-col gap-1 p-4">' +
+        '<h3 class="body font-semibold" style="color: rgb(var(--mgt-foreground)); font-family: var(--mgt-font-sans);">' + esc(v.name) + '</h3>' +
+        '<div class="flex items-center gap-1.5">' + stars(rating) +
+          '<span class="caption font-semibold tabular-nums" style="color: rgb(var(--mgt-foreground));">' + (rating ? rating.toFixed(1) : '—') + '</span>' +
+        '</div>' +
+        (city ? '<p class="caption" style="color: rgb(var(--mgt-muted-foreground));">' + city + '</p>' : '') +
+      '</div>' +
+    '</a>';
+  }
+
+  var vendorId = (window._mcpVendor && window._mcpVendor.vendorId) || '';
+  fetch('/api/recommandations?vendor=' + encodeURIComponent(vendorId) + '&limit=6', { headers: { 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var list = (d && d.recommandations) || [];
+      if (!list.length) return;
+      grid.innerHTML = list.map(card).join('');
+      section.style.display = '';
       if (window.lucide) window.lucide.createIcons();
     })
     .catch(function () {});

@@ -3422,6 +3422,75 @@ function computeLeaderboard(currentVendorId) {
   return result;
 }
 
+// Bucket de recommandation à partir de la catégorie publique d'une fiche.
+// Miroir de rankingBucketFor, mais opère sur la catégorie déjà normalisée par
+// l'annuaire (carteVendors), sans relecture du document config.
+function recoBucketFor(category) {
+  const c = String(category || '').toLowerCase();
+  if (/salon|coiffure|beaute|beauté|soin|spa|ongle|barber|esthetique|maquillage|manucure/.test(c)) return 'beaute';
+  if (/restaurant|restauration|food|cafe|café|traiteur|fast|pizzeria/.test(c)) return 'restauration';
+  return 'boutiques';
+}
+
+// Recommandations « Vous aimerez aussi » : suggère, pour une fiche donnée,
+// d'autres professionnels visibles en pondérant la catégorie, la note moyenne
+// et la proximité géographique (barème : catégorie 40, proximité 25, note 30,
+// volume d'avis 5). S'appuie sur l'annuaire public pour ne jamais exposer un
+// profil masqué, suspendu ou démo.
+function computeRecommendations(currentVendorId, limit) {
+  const me = canonicalRoutingId(String(currentVendorId || ''));
+  let all = [];
+  try { all = carteVendors() || []; } catch (e) { all = []; }
+  if (!all.length) return [];
+
+  let selfEntry = null;
+  for (let i = 0; i < all.length; i++) {
+    if (canonicalRoutingId(all[i].vendorId) === me) { selfEntry = all[i]; break; }
+  }
+
+  const meBucket = selfEntry ? recoBucketFor(selfEntry.category) : null;
+  const meCat = selfEntry ? String(selfEntry.category || '').toLowerCase() : '';
+  const meCity = selfEntry ? normalizeCityKey(selfEntry.city) : '';
+  const meLat = selfEntry ? Number(selfEntry.lat) : NaN;
+  const meLng = selfEntry ? Number(selfEntry.lng) : NaN;
+
+  const scored = [];
+  all.forEach(function (v) {
+    if (!v || !v.vendorId || canonicalRoutingId(v.vendorId) === me) return;
+    const vCat = String(v.category || '').toLowerCase();
+    const vCity = normalizeCityKey(v.city);
+
+    let score = 0;
+    // 1) Catégorie : même bucket de classement = 40, sinon catégorie identique = 25.
+    if (meBucket && recoBucketFor(v.category) === meBucket) score += 40;
+    else if (meCat && vCat === meCat) score += 25;
+
+    // 2) Proximité : même ville = 25, sinon décroissance linéaire jusqu'à 50 km.
+    if (meCity && vCity === meCity) {
+      score += 25;
+    } else if (Number.isFinite(meLat) && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng))) {
+      const km = haversineKm(meLat, meLng, Number(v.lat), Number(v.lng));
+      if (km <= 50) score += Math.max(0, Math.round(25 * (1 - km / 50)));
+    }
+
+    // 3) Note moyenne : note /5 pondérée sur 30 points.
+    const rating = Number(v.rating) || 0;
+    score += Math.round(Math.min(5, Math.max(0, rating)) * 6);
+
+    // 4) Volume d'avis : léger bonus plafonné à 5 points.
+    const doc = vendorConfigFor(v.vendorId);
+    const revCount = Array.isArray(doc && doc.reviews) ? doc.reviews.length : 0;
+    score += Math.min(5, revCount);
+
+    scored.push(Object.assign({}, v, { score: score }));
+  });
+
+  scored.sort(function (a, b) {
+    return (b.score - a.score) || String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  return scored.slice(0, Math.max(0, Number(limit) || 6));
+}
+
 // Indicateurs affichés en KPI sur la page Classement, calculés depuis l'état
 // réel : note moyenne, avis des 7 derniers jours, temps de réponse (support),
 // vues des 7 derniers jours (audience analytics).
@@ -7246,6 +7315,18 @@ function handleHttp(req, res) {
       // (notamment les boutiques récemment créées, ex. DAN Boutique).
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
       res.end(JSON.stringify({ vendors: carteVendors() }));
+      return;
+    }
+    res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: 'méthode non autorisée' }));
+    return;
+  }
+  if (urlPath === '/api/recommandations') {
+    if (req.method === 'GET') {
+      const vendor = queryParam(req, 'vendor') || queryParam(req, 'vendorId');
+      const limit = parseInt(queryParam(req, 'limit') || '6', 10);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
+      res.end(JSON.stringify({ recommandations: computeRecommendations(vendor, limit) }));
       return;
     }
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
