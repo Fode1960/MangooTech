@@ -9684,11 +9684,18 @@ function handleHttp(req, res) {
           return;
         }
         if (action === 'set-plan' && body.plan) {
-          doc.subscription = Object.assign({}, doc.subscription || {}, { plan: body.plan, status: 'actif' });
+          const planId = String(body.plan).trim();
+          const validPlan = ABONNEMENT_PLANS.find(function (p) { return p.id === planId; });
+          if (!validPlan) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'Pack inconnu.' }));
+            return;
+          }
+          doc.subscription = Object.assign({}, doc.subscription || {}, { plan: planId, status: 'actif' });
           doc.updatedAt = new Date().toISOString();
           saveVendorConfig();
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ ok: true, config: doc }));
+          res.end(JSON.stringify({ ok: true, config: doc, plan: validPlan }));
           return;
         }
         // Applique un code de parrainage reçu. Contrairement à l'ancien patch
