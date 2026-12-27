@@ -6739,6 +6739,7 @@ function healthStatus() {
 function handleHttp(req, res) {
   const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
   if (normalizeHost(req, res)) return;
+  recordVisit(req, urlPath);
   // Journal HTTP minimal (diagnostic connexion téléphones)
   if (urlPath !== '/favicon.ico') {
     const rip = req.socket && req.socket.remoteAddress;
@@ -6757,6 +6758,20 @@ function handleHttp(req, res) {
     const peers = peersList();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, peers, chat: chatLog.length, appointments: appointmentLog.length }));
+    return;
+  }
+  /* -------- Statistiques de visites (audience du site public) --------
+   * Lecture réservée aux comptes admin / support (équipe interne). */
+  if (urlPath === '/api/visites') {
+    if (req.method !== 'GET') { res.writeHead(405, JSON_HEADERS); res.end(JSON.stringify({ ok: false, error: 'méthode non supportée' })); return; }
+    const vu = userFromReq(req);
+    if (!vu || (vu.role !== 'admin' && !isSupportAccount(vu))) {
+      res.writeHead(401, JSON_HEADERS);
+      res.end(JSON.stringify({ ok: false, error: 'Non autorisé.' }));
+      return;
+    }
+    res.writeHead(200, JSON_HEADERS);
+    res.end(JSON.stringify(visitsSummary()));
     return;
   }
   if (urlPath === '/orders/live') {
@@ -12375,6 +12390,182 @@ function effectiveCallerCountry(ws, msg) {
     countryCode = prof.countryCode || countryCode;
   }
   return { country: country, countryCode: countryCode || countryCodeForLabel(country) };
+}
+
+/* ------------------------------------------------------------------ *
+ *  Compteur de visites (pages vues, visiteurs uniques, pays)
+ *  ------------------------------------------------------------------ *
+ *  Mesure d'audience légère et autonome (aucune dépendance externe) :
+ *    - pages vues du site public (racine + *.html), hors API/assets ;
+ *    - visiteurs uniques par empreinte d'IP hachée (jamais stockée en clair) ;
+ *    - pays de provenance via remoteIp / resolveIpCountry (cache 6 h).
+ *  Persistance JSON dans DATA_DIR (survit aux redémarrages Render).
+ * ------------------------------------------------------------------ */
+const VISITS_FILE = path.join(DATA_DIR, 'visites.json');
+const VISITS_RETENTION_DAYS = 45;
+
+function loadVisits() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(VISITS_FILE, 'utf8'));
+    if (parsed && parsed.days && typeof parsed.days === 'object') return parsed;
+  } catch (e) { /* premier démarrage ou fichier corrompu */ }
+  return { days: {} };
+}
+const visitStats = loadVisits();
+
+let visitSaveTimer = null;
+function scheduleVisitSave() {
+  if (visitSaveTimer) return;
+  visitSaveTimer = setTimeout(function () {
+    visitSaveTimer = null;
+    try { fs.writeFileSync(VISITS_FILE, JSON.stringify(visitStats), 'utf8'); } catch (e) { /* ignore */ }
+  }, 5000);
+}
+
+function visitDayKey(d) {
+  return d.toISOString().slice(0, 10);
+}
+
+function visitIpHash(ip) {
+  return crypto.createHash('sha256').update('visits|' + String(ip || '')).digest('hex').slice(0, 24);
+}
+
+function isCountablePage(urlPath) {
+  if (!urlPath) return false;
+  const pathname = urlPath.split('?')[0];
+  return pathname === '/' || /\.html$/.test(pathname);
+}
+
+function isLikelyBot(req) {
+  const ua = String((req.headers && req.headers['user-agent']) || '');
+  return /bot|crawler|spider|slurp|curl|wget|headless|python-requests|facebookexternalhit|whatsapp|preview|scanner/i.test(ua);
+}
+
+function bumpVisitBucket(obj, key) {
+  if (obj) obj[key] = (obj[key] || 0) + 1;
+}
+
+// Code ISO 2 lettres → libellé français (réutilise le miroir existant + Intl).
+const COUNTRY_LABEL_BY_CODE = {};
+Object.keys(COUNTRY_CODE_BY_LABEL).forEach(function (label) {
+  COUNTRY_LABEL_BY_CODE[COUNTRY_CODE_BY_LABEL[label]] = label;
+});
+const REGION_NAMES_FR = (function () {
+  try { return new Intl.DisplayNames(['fr'], { type: 'region' }); } catch (e) { return null; }
+})();
+function visitCountryLabel(cc) {
+  const code = String(cc || '').toUpperCase();
+  if (!code) return 'Inconnu';
+  if (COUNTRY_LABEL_BY_CODE[code]) return COUNTRY_LABEL_BY_CODE[code];
+  if (REGION_NAMES_FR) { try { return REGION_NAMES_FR.of(code) || code; } catch (e) { /* ignore */ } }
+  return code;
+}
+
+function recordVisit(req, urlPath) {
+  try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return;
+    if (!isCountablePage(urlPath)) return;
+    if (isLikelyBot(req)) return;
+
+    const now = new Date();
+    const dayKey = visitDayKey(now);
+    let day = visitStats.days[dayKey];
+    if (!day) {
+      day = visitStats.days[dayKey] = { views: 0, visitors: {}, pages: {}, countries: {}, hours: {} };
+    }
+
+    day.views += 1;
+
+    const ip = remoteIp(req);
+    if (ip) day.visitors[visitIpHash(ip)] = true;
+
+    const pathname = urlPath.split('?')[0] || '/';
+    bumpVisitBucket(day.pages, pathname);
+    bumpVisitBucket(day.hours, String(now.getHours()));
+
+    // Pays : immédiat si déjà en cache, sinon résolution asynchrone
+    // (fire-and-forget, comme enrichWsCountry). La donnée est agrégée
+    // quelques secondes après la première visite d'une IP.
+    const cached = countryFromIp(ip);
+    if (cached && cached.countryCode) {
+      bumpVisitBucket(day.countries, String(cached.countryCode).toUpperCase());
+    } else if (ip && !isPrivateIp(ip)) {
+      resolveIpCountry(ip).then(function (res) {
+        if (!res) return;
+        const cc = (res.countryCode || countryCodeForLabel(res.country) || '??').toUpperCase();
+        const d = visitStats.days[dayKey];
+        if (d) bumpVisitBucket(d.countries, cc);
+        scheduleVisitSave();
+      });
+    }
+
+    // Fenêtre glissante : on ne conserve que les N derniers jours.
+    const keys = Object.keys(visitStats.days).sort();
+    while (keys.length > VISITS_RETENTION_DAYS) {
+      delete visitStats.days[keys.shift()];
+    }
+
+    scheduleVisitSave();
+  } catch (e) { /* le comptage ne doit jamais faire échouer une requête */ }
+}
+
+function visitsSummary() {
+  const keys = Object.keys(visitStats.days).sort();
+  const todayKey = visitDayKey(new Date());
+
+  function visitorCount(day) {
+    return day && day.visitors ? Object.keys(day.visitors).length : 0;
+  }
+
+  function countryList(map) {
+    const arr = [];
+    Object.keys(map || {}).forEach(function (cc) {
+      arr.push({ code: cc, label: visitCountryLabel(cc), views: map[cc] });
+    });
+    return arr.sort(function (a, b) { return b.views - a.views; });
+  }
+
+  const today = visitStats.days[todayKey] || null;
+
+  const history = keys.slice(-7).map(function (k) {
+    const d = visitStats.days[k];
+    return { date: k, views: d.views || 0, visitors: visitorCount(d) };
+  });
+
+  const countries7 = {};
+  keys.slice(-7).forEach(function (k) {
+    const cs = visitStats.days[k].countries || {};
+    Object.keys(cs).forEach(function (cc) { countries7[cc] = (countries7[cc] || 0) + cs[cc]; });
+  });
+
+  let totalViews = 0;
+  let totalVisitors = 0;
+  keys.forEach(function (k) {
+    totalViews += visitStats.days[k].views || 0;
+    totalVisitors += visitorCount(visitStats.days[k]);
+  });
+
+  return {
+    ok: true,
+    now: new Date().toISOString(),
+    today: today ? {
+      date: todayKey,
+      views: today.views || 0,
+      visitors: visitorCount(today),
+      hours: today.hours || {},
+      pages: (function () {
+        const map = (today && today.pages) || {};
+        return Object.keys(map)
+          .map(function (p) { return { path: p, views: map[p] }; })
+          .sort(function (a, b) { return b.views - a.views; })
+          .slice(0, 10);
+      })(),
+      countries: countryList(today.countries || {})
+    } : null,
+    history: history,
+    totals: { views: totalViews, visitors: totalVisitors, days: keys.length },
+    countries7d: countryList(countries7)
+  };
 }
 
 function handleRealtimeConnection(ws, req, label) {

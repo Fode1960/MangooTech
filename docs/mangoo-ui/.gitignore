@@ -30,6 +30,7 @@ data/vendor-config.json
 data/admin-config.json
 data/negotiations.json
 data/booster-stats.json
+data/visites.json
 data/inventaire-mouvements.json
 data/offres-jour.json
 data/boutique-orders.json
