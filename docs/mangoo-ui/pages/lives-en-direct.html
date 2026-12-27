@@ -447,6 +447,7 @@ html.dark {
       var _isPro = (_mgtRole === 'vendeur' || _mgtRole === 'prestataire' || _mgtRole === 'livreur');
       if (!_isPro && typeof currentVendorId === 'function') { try { if (currentVendorId()) _isPro = true; } catch (e) {} }
       if (_isPro) _backBtn.setAttribute('href', './dashboard-overview.html');
+      else if (_mgtRole === 'client') _backBtn.setAttribute('href', './client-dashboard.html');
     }
   } catch (e) {}
 

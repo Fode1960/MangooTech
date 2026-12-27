@@ -336,6 +336,13 @@ html.dark {
               </a>
             </li>
             <li>
+              <a href="./lives-en-direct.html" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--mgt-radius-md); color: rgba(255,255,255,0.70); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.15s;">
+                <i data-lucide="radio" style="width: 20px; height: 20px;"></i>
+                Lives en direct
+                <span id="mgt-sidebar-live-badge" style="display:none;margin-left:auto;align-items:center;gap:4px;font-size:10px;font-weight:700;line-height:1;padding:2px 7px;border-radius:9999px;background:#ef4444;color:#fff;"><span style="width:6px;height:6px;border-radius:50%;background:#fff;animation:mgt-client-pulse 1.6s infinite;"></span>En direct</span>
+              </a>
+            </li>
+            <li>
               <a href="./chat.html" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--mgt-radius-md); color: rgba(255,255,255,0.70); text-decoration: none; font-size: 14px; font-weight: 500; transition: background 0.15s;">
                 <i data-lucide="message-circle" style="width: 20px; height: 20px;"></i>
                 Messagerie
@@ -1091,6 +1098,7 @@ html.dark {
 (function(){
   var DRAWER=[
     ['client-dashboard.html','home','Accueil'],
+    ['lives-en-direct.html','radio','Lives en direct'],
     ['chat.html','message-circle','Messagerie'],
     ['client-agenda.html','calendar-days','Mes rendez-vous'],
     ['carte.html','map','Boutiques &amp; Prestataires'],
@@ -1149,5 +1157,28 @@ html.dark {
 <script src="../assets/mangoo-client-shell.js"></script>
 <script src="../assets/mangoo-connect-plus.js?v=20260914b"></script>
 <script src="../assets/mangoo-support-widget.js"></script>
+<script>
+(function(){
+  var badge = document.getElementById('mgt-sidebar-live-badge');
+  if (!badge) return;
+  var st = document.createElement('style');
+  st.textContent = '@keyframes mgt-client-pulse{0%,100%{opacity:1}50%{opacity:.25}}';
+  document.head.appendChild(st);
+  function set(active){ badge.style.display = active ? 'inline-flex' : 'none'; }
+  function poll(){
+    fetch('/live-status', { cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(d){ set(!!(d && d.active)); })
+      .catch(function(){ /* ignore */ });
+  }
+  if (window.MangooConnect && typeof window.MangooConnect.onLive === 'function') {
+    window.MangooConnect.onLive(function(st){ set(!!(st && st.active)); });
+  }
+  poll();
+  setInterval(poll, 10000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
+  window.addEventListener('focus', poll);
+})();
+</script>
 </body>
 </html>
