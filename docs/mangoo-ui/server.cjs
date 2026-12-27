@@ -7989,6 +7989,7 @@ function handleHttp(req, res) {
       };
       users.push(user);
       saveUsers();
+      recordSignup(role);
 
       // E-mail de bienvenue (si l'adresse e-mail est renseignée et l'envoi configuré).
       sendWelcomeEmail(user);
@@ -12403,13 +12404,28 @@ function effectiveCallerCountry(ws, msg) {
  * ------------------------------------------------------------------ */
 const VISITS_FILE = path.join(DATA_DIR, 'visites.json');
 const VISITS_RETENTION_DAYS = 45;
+const VISITS_SCHEMA_VERSION = 2; // v2 : séparation public / interne + inscriptions
+const SIGNUP_ROLES = ['client', 'vendeur', 'prestataire', 'livreur', 'admin'];
+
+function emptyVisitBucket() {
+  return { views: 0, visitors: {}, pages: {}, countries: {}, hours: {} };
+}
+
+function emptySignupBucket() {
+  return { client: 0, vendeur: 0, prestataire: 0, livreur: 0, admin: 0 };
+}
+
+function freshVisitStats() {
+  return { v: VISITS_SCHEMA_VERSION, days: {}, signups: {} };
+}
 
 function loadVisits() {
   try {
     const parsed = JSON.parse(fs.readFileSync(VISITS_FILE, 'utf8'));
-    if (parsed && parsed.days && typeof parsed.days === 'object') return parsed;
+    if (parsed && parsed.v === VISITS_SCHEMA_VERSION && parsed.days && parsed.signups) return parsed;
+    // Ancien schéma (v1) : données de test non migrées, on repart proprement.
   } catch (e) { /* premier démarrage ou fichier corrompu */ }
-  return { days: {} };
+  return freshVisitStats();
 }
 const visitStats = loadVisits();
 
@@ -12437,8 +12453,10 @@ function isCountablePage(urlPath) {
 }
 
 function isLikelyBot(req) {
-  const ua = String((req.headers && req.headers['user-agent']) || '');
-  return /bot|crawler|spider|slurp|curl|wget|headless|python-requests|facebookexternalhit|whatsapp|preview|scanner/i.test(ua);
+  const ua = String((req.headers && req.headers['user-agent']) || '').trim();
+  // Aucun user-agent : toujours un robot / health-check / scanner (jamais un navigateur).
+  if (!ua) return true;
+  return /bot|crawl|spider|slurp|curl|wget|headless|phantomjs|slimerjs|selenium|puppeteer|playwright|browserless|python-requests|python-urllib|httpclient|okhttp|node-fetch|axios|go-http-client|libwww|java\/|facebookexternalhit|whatsapp|preview|twitterbot|linkedinbot|slackbot|discordbot|telegrambot|googlebot|bingbot|duckduckbot|yandex|baidu|ahrefs|semrush|mj12bot|petalbot|dotbot|rogerbot|exabot|archive|archiver|validator|checker|scanner|probe|monitor|pingdom|uptime|site24x7|statuscake|datadog|newrelic|uptimerobot|hetrixtools|nagios|zabbix/i.test(ua);
 }
 
 function bumpVisitBucket(obj, key) {
@@ -12467,34 +12485,44 @@ function recordVisit(req, urlPath) {
     if (!isCountablePage(urlPath)) return;
     if (isLikelyBot(req)) return;
 
+    // Visite « interne » (équipe admin/support connectée) vs « publique »
+    // (audience réelle). Les navigations internes sont comptées à part afin
+    // de ne pas fausser la mesure d'audience publique.
+    let internal = false;
+    try {
+      const u = userFromReq(req);
+      if (u && (u.role === 'admin' || isSupportAccount(u))) internal = true;
+    } catch (e) { /* ignore */ }
+
     const now = new Date();
     const dayKey = visitDayKey(now);
     let day = visitStats.days[dayKey];
     if (!day) {
-      day = visitStats.days[dayKey] = { views: 0, visitors: {}, pages: {}, countries: {}, hours: {} };
+      day = visitStats.days[dayKey] = { public: emptyVisitBucket(), internal: emptyVisitBucket() };
     }
+    const bucket = internal ? day.internal : day.public;
 
-    day.views += 1;
+    bucket.views += 1;
 
     const ip = remoteIp(req);
-    if (ip) day.visitors[visitIpHash(ip)] = true;
+    if (ip) bucket.visitors[visitIpHash(ip)] = true;
 
     const pathname = urlPath.split('?')[0] || '/';
-    bumpVisitBucket(day.pages, pathname);
-    bumpVisitBucket(day.hours, String(now.getHours()));
+    bumpVisitBucket(bucket.pages, pathname);
+    bumpVisitBucket(bucket.hours, String(now.getHours()));
 
     // Pays : immédiat si déjà en cache, sinon résolution asynchrone
     // (fire-and-forget, comme enrichWsCountry). La donnée est agrégée
     // quelques secondes après la première visite d'une IP.
     const cached = countryFromIp(ip);
     if (cached && cached.countryCode) {
-      bumpVisitBucket(day.countries, String(cached.countryCode).toUpperCase());
+      bumpVisitBucket(bucket.countries, String(cached.countryCode).toUpperCase());
     } else if (ip && !isPrivateIp(ip)) {
       resolveIpCountry(ip).then(function (res) {
         if (!res) return;
         const cc = (res.countryCode || countryCodeForLabel(res.country) || '??').toUpperCase();
         const d = visitStats.days[dayKey];
-        if (d) bumpVisitBucket(d.countries, cc);
+        if (d) bumpVisitBucket((internal ? d.internal : d.public).countries, cc);
         scheduleVisitSave();
       });
     }
@@ -12504,19 +12532,35 @@ function recordVisit(req, urlPath) {
     while (keys.length > VISITS_RETENTION_DAYS) {
       delete visitStats.days[keys.shift()];
     }
+    const sk = Object.keys(visitStats.signups).sort();
+    while (sk.length > VISITS_RETENTION_DAYS) {
+      delete visitStats.signups[sk.shift()];
+    }
 
     scheduleVisitSave();
   } catch (e) { /* le comptage ne doit jamais faire échouer une requête */ }
 }
 
-function visitsSummary() {
-  const keys = Object.keys(visitStats.days).sort();
+// Comptabilise la création d'un compte (vendeur / prestataire / client / livreur).
+function recordSignup(role) {
+  try {
+    const r = String(role || '');
+    if (!SIGNUP_ROLES.includes(r)) return;
+    const key = visitDayKey(new Date());
+    let bucket = visitStats.signups[key];
+    if (!bucket) bucket = visitStats.signups[key] = emptySignupBucket();
+    bucket[r] = (bucket[r] || 0) + 1;
+    scheduleVisitSave();
+  } catch (e) { /* ignore */ }
+}
+
+function summarizeVisitDays(days) {
+  const keys = Object.keys(days || {}).sort();
   const todayKey = visitDayKey(new Date());
 
-  function visitorCount(day) {
-    return day && day.visitors ? Object.keys(day.visitors).length : 0;
+  function visitorCount(b) {
+    return b && b.visitors ? Object.keys(b.visitors).length : 0;
   }
-
   function countryList(map) {
     const arr = [];
     Object.keys(map || {}).forEach(function (cc) {
@@ -12524,47 +12568,98 @@ function visitsSummary() {
     });
     return arr.sort(function (a, b) { return b.views - a.views; });
   }
+  function pageList(map) {
+    return Object.keys(map || {})
+      .map(function (p) { return { path: p, views: map[p] }; })
+      .sort(function (a, b) { return b.views - a.views; })
+      .slice(0, 10);
+  }
 
-  const today = visitStats.days[todayKey] || null;
+  const today = days[todayKey] || null;
 
   const history = keys.slice(-7).map(function (k) {
-    const d = visitStats.days[k];
-    return { date: k, views: d.views || 0, visitors: visitorCount(d) };
+    const b = days[k] || {};
+    return { date: k, views: b.views || 0, visitors: visitorCount(b) };
   });
 
   const countries7 = {};
   keys.slice(-7).forEach(function (k) {
-    const cs = visitStats.days[k].countries || {};
+    const cs = (days[k] && days[k].countries) || {};
     Object.keys(cs).forEach(function (cc) { countries7[cc] = (countries7[cc] || 0) + cs[cc]; });
   });
 
   let totalViews = 0;
   let totalVisitors = 0;
   keys.forEach(function (k) {
-    totalViews += visitStats.days[k].views || 0;
-    totalVisitors += visitorCount(visitStats.days[k]);
+    totalViews += (days[k] && days[k].views) || 0;
+    totalVisitors += visitorCount(days[k]);
   });
 
   return {
-    ok: true,
-    now: new Date().toISOString(),
     today: today ? {
       date: todayKey,
       views: today.views || 0,
       visitors: visitorCount(today),
       hours: today.hours || {},
-      pages: (function () {
-        const map = (today && today.pages) || {};
-        return Object.keys(map)
-          .map(function (p) { return { path: p, views: map[p] }; })
-          .sort(function (a, b) { return b.views - a.views; })
-          .slice(0, 10);
-      })(),
-      countries: countryList(today.countries || {})
+      pages: pageList(today.pages),
+      countries: countryList(today.countries)
     } : null,
     history: history,
     totals: { views: totalViews, visitors: totalVisitors, days: keys.length },
     countries7d: countryList(countries7)
+  };
+}
+
+function signupRoleCounts(bucket) {
+  const b = bucket || {};
+  let total = 0;
+  SIGNUP_ROLES.forEach(function (r) { total += b[r] || 0; });
+  return {
+    client: b.client || 0,
+    vendeur: b.vendeur || 0,
+    prestataire: b.prestataire || 0,
+    livreur: b.livreur || 0,
+    admin: b.admin || 0,
+    total: total
+  };
+}
+
+function visitsSummary() {
+  const publicDays = {};
+  const internalDays = {};
+  Object.keys(visitStats.days).forEach(function (k) {
+    const d = visitStats.days[k] || {};
+    publicDays[k] = d.public || emptyVisitBucket();
+    internalDays[k] = d.internal || emptyVisitBucket();
+  });
+
+  const todayKey = visitDayKey(new Date());
+  const sKeys = Object.keys(visitStats.signups).sort();
+  const signupTotals = emptySignupBucket();
+  sKeys.forEach(function (k) {
+    const b = visitStats.signups[k] || {};
+    SIGNUP_ROLES.forEach(function (r) { signupTotals[r] += b[r] || 0; });
+  });
+
+  const publicSummary = summarizeVisitDays(publicDays);
+  const internalSummary = summarizeVisitDays(internalDays);
+
+  return {
+    ok: true,
+    now: new Date().toISOString(),
+    public: publicSummary,
+    internal: {
+      today: internalSummary.today ? {
+        date: internalSummary.today.date,
+        views: internalSummary.today.views,
+        visitors: internalSummary.today.visitors
+      } : null,
+      totals: internalSummary.totals
+    },
+    signups: {
+      today: signupRoleCounts(visitStats.signups[todayKey]),
+      totals: signupRoleCounts(signupTotals)
+    }
   };
 }
 

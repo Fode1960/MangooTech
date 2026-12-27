@@ -90,6 +90,12 @@ a{text-decoration:none;color:inherit}
 .page-path{flex:1;min-width:0;font-size:14px;font-family:var(--mgt-font-mono,monospace);word-break:break-all;color:rgb(var(--mgt-foreground))}
 .page-views{font-size:13px;font-weight:700;color:rgb(var(--mgt-primary));font-variant-numeric:tabular-nums}
 .notice{margin-top:16px;background:rgb(var(--mgt-info)/.08);border:1px solid rgb(var(--mgt-info)/.25);border-radius:var(--mgt-radius-lg);padding:16px 20px;font-size:13px;color:rgb(var(--mgt-muted-foreground));line-height:1.55}
+.internal-note{display:none;margin-top:10px;background:rgb(var(--mgt-primary-50));border:1px solid rgb(var(--mgt-primary-100));color:rgb(var(--mgt-primary-700));border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:600}
+.su-table{width:100%;border-collapse:collapse}
+.su-table th,.su-table td{text-align:left;padding:11px 6px;border-top:1px solid rgb(var(--mgt-border));font-size:14px}
+.su-table th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:rgb(var(--mgt-muted-foreground));font-weight:600;border-top:none}
+.su-table .num,.su-table th.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.su-table tr.total td{font-weight:800;border-top:2px solid rgb(var(--mgt-border));color:rgb(var(--mgt-primary))}
 .footer-note{text-align:center;font-size:12.5px;color:rgb(var(--mgt-muted-foreground));padding:28px 0 34px}
 </style>
 </head>
@@ -115,6 +121,7 @@ a{text-decoration:none;color:inherit}
       <div>
         <h1>Qui visite Mangoo&nbsp;?</h1>
         <p id="updated">Chargement…</p>
+        <span class="internal-note" id="internal-note"></span>
       </div>
       <div style="display:flex;gap:10px">
         <button type="button" class="btn btn-ghost" id="btn-refresh">Actualiser</button>
@@ -144,6 +151,11 @@ a{text-decoration:none;color:inherit}
     <section class="card">
       <div class="card-head"><h2>Pages les plus vues</h2><span class="hint">aujourd'hui</span></div>
       <div id="pages"><div class="empty">Chargement…</div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Inscriptions (comptes créés)</h2><span class="hint">depuis la mise en ligne</span></div>
+      <div id="signups"><div class="empty">Chargement…</div></div>
     </section>
 
     <section class="notice">
@@ -190,11 +202,29 @@ a{text-decoration:none;color:inherit}
 
     function setText(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
 
+    function renderSignups(signups) {
+      var s = signups || {};
+      var rows = [
+        { key: 'client', label: 'Clients' },
+        { key: 'vendeur', label: 'Vendeurs' },
+        { key: 'prestataire', label: 'Prestataires' },
+        { key: 'livreur', label: 'Livreurs' }
+      ];
+      var html = '<table class="su-table"><thead><tr><th>Rôle</th><th class="num">Aujourd\'hui</th><th class="num">Cumulé (45 j)</th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        html += '<tr><td>' + esc(r.label) + '</td><td class="num">' + num((s.today && s.today[r.key]) || 0) + '</td><td class="num">' + num((s.totals && s.totals[r.key]) || 0) + '</td></tr>';
+      });
+      html += '<tr class="total"><td>Total</td><td class="num">' + num((s.today && s.today.total) || 0) + '</td><td class="num">' + num((s.totals && s.totals.total) || 0) + '</td></tr>';
+      html += '</tbody></table>';
+      document.getElementById('signups').innerHTML = html;
+    }
+
     function render(d) {
       if (!d || !d.ok) { setText('updated', 'Données indisponibles.'); return; }
 
-      var today = d.today || null;
-      var totals = d.totals || { views: 0, visitors: 0, days: 0 };
+      var pub = d.public || {};
+      var today = pub.today || null;
+      var totals = pub.totals || { views: 0, visitors: 0, days: 0 };
       setText('kpi-today-views', num(today ? today.views : 0));
       setText('kpi-today-visitors', num(today ? today.visitors : 0));
       setText('kpi-today-date', today ? today.date : '—');
@@ -202,11 +232,19 @@ a{text-decoration:none;color:inherit}
       setText('kpi-total-visitors', num(totals.visitors));
       try { setText('updated', 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR')); } catch (e) {}
 
-      // --- Graphique 7 jours (barres vues + visiteurs) ---
+      // Visites internes exclues (équipe admin/support connectée)
+      var noteEl = document.getElementById('internal-note');
+      if (noteEl) {
+        var iv = (d.internal && d.internal.today && d.internal.today.views) || 0;
+        noteEl.textContent = 'Vos navigations internes sont exclues du public : ' + num(iv) + ' vues aujourd\'hui.';
+        noteEl.style.display = 'inline-block';
+      }
+
+      // --- Graphique 7 jours (public) ---
       var chart = document.getElementById('chart');
-      var history = (Array.isArray(d.history) ? d.history : []).slice(-7);
+      var history = (Array.isArray(pub.history) ? pub.history : []).slice(-7);
       if (!history.length) {
-        chart.innerHTML = '<div class="empty">Aucune visite enregistrée pour le moment.</div>';
+        chart.innerHTML = '<div class="empty">Aucune visite publique enregistrée pour le moment.</div>';
       } else {
         var maxV = 1;
         history.forEach(function (h) { maxV = Math.max(maxV, Number(h.views) || 0, Number(h.visitors) || 0); });
@@ -224,9 +262,9 @@ a{text-decoration:none;color:inherit}
         }).join('');
       }
 
-      // --- Pays (7 jours) ---
+      // --- Pays (public, 7 jours) ---
       var cEl = document.getElementById('countries');
-      var countries = Array.isArray(d.countries7d) ? d.countries7d : [];
+      var countries = Array.isArray(pub.countries7d) ? pub.countries7d : [];
       if (!countries.length) {
         cEl.innerHTML = '<div class="empty">Aucune donnée de pays pour le moment.</div>';
       } else {
@@ -244,11 +282,11 @@ a{text-decoration:none;color:inherit}
         }).join('');
       }
 
-      // --- Pages les plus vues (aujourd'hui) ---
+      // --- Pages les plus vues (public, aujourd'hui) ---
       var pEl = document.getElementById('pages');
       var pages = (today && Array.isArray(today.pages)) ? today.pages : [];
       if (!pages.length) {
-        pEl.innerHTML = '<div class="empty">Aucune page consultée aujourd\'hui.</div>';
+        pEl.innerHTML = '<div class="empty">Aucune page publique consultée aujourd\'hui.</div>';
       } else {
         pEl.innerHTML = pages.map(function (p) {
           return '<div class="page-row">' +
@@ -257,6 +295,9 @@ a{text-decoration:none;color:inherit}
           '</div>';
         }).join('');
       }
+
+      // --- Inscriptions (comptes créés) ---
+      renderSignups(d.signups);
     }
 
     function load() {
