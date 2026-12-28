@@ -2758,19 +2758,30 @@ function normalizeVendorCities() {
         doc.updatedAt = nowIso();
         changedConfig = true;
       }
-      // Zone de couverture : réaligne une ville unique erronée et complète une
-      // zone vide, sans jamais écraser une liste multi-villes délibérée.
+      // Zone de couverture : réaligne une ville/pays unique erroné(e) et
+      // complète une zone vide, sans jamais écraser une liste multi-villes
+      // délibérée.
       if (city) {
         const dec = doc.decouverte || {};
         const villes = Array.isArray(dec.villes) ? dec.villes.slice() : [];
+        const pays = Array.isArray(dec.pays) ? dec.pays.slice() : [];
+        let touched = false;
         if (villes.length === 1 && normalizeCityKey(villes[0]) !== normalizeCityKey(city)) {
           villes[0] = city;
-          doc.decouverte = Object.assign({}, dec, { villes: villes });
-          doc.updatedAt = nowIso();
-          changedConfig = true;
+          touched = true;
         } else if (villes.length === 0) {
           villes.push(city);
-          doc.decouverte = Object.assign({}, dec, { villes: villes });
+          touched = true;
+        }
+        if (pays.length === 1 && normalizeCityKey(pays[0]) !== normalizeCityKey(country)) {
+          pays[0] = country;
+          touched = true;
+        } else if (pays.length === 0 && country) {
+          pays.push(country);
+          touched = true;
+        }
+        if (touched) {
+          doc.decouverte = Object.assign({}, dec, { villes: villes, pays: pays });
           doc.updatedAt = nowIso();
           changedConfig = true;
         }
@@ -8008,6 +8019,12 @@ function handleHttp(req, res) {
           lat: clientLat != null ? clientLat : (geo ? geo.lat : (doc.profile.lat != null ? doc.profile.lat : null)),
           lng: clientLng != null ? clientLng : (geo ? geo.lng : (doc.profile.lng != null ? doc.profile.lng : null))
         });
+        // Aligne la « zone de livraison » (villes/pays desservis) sur la ville
+        // réelle du vendeur : sans cela, un compte créé à Abidjan conserve le
+        // défaut « Dakar » hérité du profil vierge jusqu'au redémarrage suivant.
+        doc.decouverte = Object.assign({}, doc.decouverte || {});
+        doc.decouverte.villes = [city];
+        doc.decouverte.pays = [doc.profile.country || ''];
         doc.updatedAt = nowIso();
         saveVendorConfig();
       }
