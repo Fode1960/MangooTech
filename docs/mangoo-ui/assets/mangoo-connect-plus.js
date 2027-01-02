@@ -327,6 +327,7 @@
     connected: false,
     muted: false,
     incoming: false,
+    forcedRelay: false,
     timer: null,
     seconds: 0,
     target: null,
@@ -373,6 +374,20 @@
         setTimeout(function () { restarting = false; }, 3000);
       })
       .catch(function () { restarting = false; });
+  }
+
+  // Repli « relay only » : quand la liaison directe (P2P) échoue entre deux
+  // pays (NAT symétrique, réseaux mobiles), on force le passage par le relais
+  // TURN et on renégocie. C'est ce qui fiabilise les appels internationaux.
+  function escalateToRelay() {
+    var pc = callState.pc;
+    if (!pc || callState.forcedRelay || !callState.open || !callState.connected || !callState.callId) return;
+    callState.forcedRelay = true;
+    setCallState('Relais sécurisé…');
+    try {
+      pc.setConfiguration({ iceServers: pc.getConfiguration().iceServers, iceTransportPolicy: 'relay' });
+    } catch (e) { /* ignore */ }
+    tryIceRestart();
   }
 
   function clearSimTimers() {
@@ -450,6 +465,7 @@
     callState.incomingSdp = null;
     callState.iceQueue = [];
     callState.hasVideo = false;
+    callState.forcedRelay = false;
     clearIceWatchdog();
     restarting = false;
   }
@@ -846,7 +862,8 @@
   // ICE servers dynamiques : STUN + TURN Cloudflare courts (repli Metered).
   let ICE_SERVERS = [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-    { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' }
+    { urls: ['turn:global.relay.metered.ca:80', 'turn:global.relay.metered.ca:80?transport=tcp', 'turn:global.relay.metered.ca:443', 'turns:global.relay.metered.ca:443?transport=tcp'], username: '7019a699803a45b37d7b32d3', credential: 'oRZBdRVkjBSu1VEu' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }
   ];
   function refreshIceServers() {
     return fetch('/api/webrtc/ice-servers', { cache: 'no-store' })
@@ -859,9 +876,11 @@
   }
   refreshIceServers();
 
-  function createPC() {
+  function createPC(relayOnly) {
     var RTCPC = global.RTCPeerConnection || global.webkitRTCPeerConnection;
-    var pc = new RTCPC({ iceServers: ICE_SERVERS });
+    var iceConfig = { iceServers: ICE_SERVERS };
+    if (relayOnly || callState.forcedRelay) iceConfig.iceTransportPolicy = 'relay';
+    var pc = new RTCPC(iceConfig);
     pc.onicecandidate = function (e) {
       if (e.candidate && callState.callId) {
         sendWS({ type: 'ice-candidate', callId: callState.callId, candidate: e.candidate });
@@ -882,7 +901,7 @@
     pc.oniceconnectionstatechange = function () {
       var st = pc.iceConnectionState;
       if (st === 'connected' || st === 'completed') { clearIceWatchdog(); return; }
-      if (st === 'failed') { clearIceWatchdog(); tryIceRestart(); return; }
+      if (st === 'failed') { clearIceWatchdog(); if (callState.forcedRelay) { tryIceRestart(); } else { escalateToRelay(); } return; }
       if (st === 'disconnected') { scheduleIceRestart(); }
     };
     return pc;
